@@ -22,3 +22,7 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+pipeline/ut/
+__pycache__/
+*.egg-info/
+.pytest_cache/

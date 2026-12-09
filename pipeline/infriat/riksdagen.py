@@ -1,0 +1,43 @@
+"""Riksdagens öppna data (gratis, ingen nyckel). Används för att ge modellen primärkällor
+som underlag innan den eventuellt söker på webben."""
+from __future__ import annotations
+
+import re
+from datetime import date
+
+import httpx
+
+API = "https://data.riksdagen.se/dokumentlista/"
+DOC_TYPES = "prop,bet,sou,dir,ds"
+STOP = set("och att det som en ett för med till av på är om inte vi ska vill i den de alla mer fler nya ny".split())
+
+
+def keywords(text: str, n: int = 3) -> str:
+    words = [w for w in re.findall(r"[a-zåäöé]{4,}", text.lower()) if w not in STOP]
+    seen: list[str] = []
+    for w in sorted(words, key=len, reverse=True):
+        if w not in seen:
+            seen.append(w)
+    return " ".join(seen[:n])
+
+
+def search(query: str, start: date, end: date, limit: int = 10, include_motions: bool = False) -> list[dict]:
+    doktyp = DOC_TYPES + (",mot" if include_motions else "")
+    try:
+        r = httpx.get(API, params={"sok": query, "doktyp": doktyp, "from": start.isoformat(), "tom": end.isoformat(),
+                                   "utformat": "json", "sz": limit, "sort": "rel"}, timeout=60)
+        r.raise_for_status()
+        items = (r.json().get("dokumentlista") or {}).get("dokument") or []
+    except (httpx.HTTPError, ValueError):
+        return []
+    return [{
+        "dok_id": d.get("dok_id"), "typ": d.get("doktyp"), "rm": d.get("rm"),
+        "beteckning": d.get("beteckning"), "titel": d.get("titel"), "datum": d.get("datum"),
+        "url": "https://data.riksdagen.se/dokument/" + (d.get("dok_id") or "") + ".html",
+    } for d in items]
+
+
+def format_docs(docs: list[dict]) -> str:
+    if not docs:
+        return "(inga träffar)"
+    return "\n".join(f"- {d['typ']} {d['rm']}:{d['beteckning']} ({d['datum']}) {d['titel']} – {d['url']}" for d in docs)
