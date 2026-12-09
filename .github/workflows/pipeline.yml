@@ -1,0 +1,47 @@
+name: Pipeline
+
+# Kör pipelinen i GitHub i stället för lokalt. Starta från fliken Actions (funkar i mobilappen).
+# Kräver repo-hemligheter: SUPABASE_SERVICE_ROLE_KEY och GEMINI_API_KEY.
+# Valfria: DEEPSEEK_API_KEY, ANTHROPIC_API_KEY (för utvärdering mot fler modeller).
+
+on:
+  workflow_dispatch:
+    inputs:
+      args:
+        description: "Argument till infriat, t.ex. 'extract --year 2026 --write --eval --out ut'"
+        required: true
+        default: "extract --year 2026 --write --eval --out ut"
+  # Aktiveras när utvärderingen är klar: veckovis uppdatering av de äldsta bedömningarna.
+  # schedule:
+  #   - cron: "17 3 * * 1"
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    defaults:
+      run:
+        working-directory: pipeline
+    env:
+      SUPABASE_URL: https://beuinjdihzssffxggzio.supabase.co
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: v2
+      - run: sudo apt-get install -y -qq poppler-utils
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -q -e ".[dev]"
+      - run: pytest -q
+      - run: infriat ${{ github.event.inputs.args || 'assess --year 2026 --where oldest --limit 25' }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: resultat
+          path: pipeline/ut
+          if-no-files-found: ignore
