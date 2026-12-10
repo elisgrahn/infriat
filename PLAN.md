@@ -40,6 +40,8 @@ Sidan får ligga nere under bytet.
 - [x] Bokslut efter valdagen (`assess-v4.2`): `pagaende` spärras, utom när löftet har en tidshorisont efter
       perioden (t.ex. 2030) eller partiet sitter kvar vid makten efter valet och ett konkret förslag låg på
       bordet. Regler för utfalls- och status quo-löften. Kristersson II: M, C, KD, L med stöd av SD
+- [ ] Domarsteg: två DeepSeek-körningar per löfte, ett tredje grundligare anrop som avgör vid oenighet
+      och ser båda körningarnas motiveringar och källor. Sortera granskningskön efter oenighet och säkerhet
 - [ ] Välj modell per steg efter träffsäkerhet per krona
 - [ ] Bedöm alla 2022-löften (slutbedömning, mandatperioden är slut) och publicera efter granskning
 
@@ -95,3 +97,6 @@ Sidan får ligga nere under bytet.
 | 2026-12-10 | Facitet blandar statusar jämnt och tar med oppositionen | Annars mäts bara den vanligaste statusen, och regeln om `brutet` prövas aldrig |
 | 2026-12-10 | Jämför modeller mot varandra i stället för mot handfacit | Inget entydigt facit finns för nyanserade löften; oenighet pekar ut de svåra fallen, och påhittade beteckningar går att kontrollera mot riksdagen |
 | 2026-12-10 | Sidnummer = PDF:ens fysiska sida, satt av citatkontrollen | Modellens sidnummer var ofta fel; passar en PDF-visare |
+| 2026-12-11 | `brutet` = partiet vid makten gick aktivt emot löftet; overksamhet = `ej-infriat` | Sajten ligger mellan forskning och granskande journalistik: brutet är ett starkt ord och ska kräva en handling |
+| 2026-12-11 | Inga verkliga fall som exempel i promptar | Exempel ur testurvalet patchar just de fallen och döljer felen i utvärderingen |
+| 2026-12-11 | Bedömning: två oberoende DeepSeek-körningar, domare vid oenighet | Svaren varierar 20–30 % mellan körningar (olika sökträffar); domaren ser båda körningarnas underlag |

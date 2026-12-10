@@ -8,7 +8,7 @@ objektivt om det har infriats.
 """
 
 EXTRACT_VERSION = "extract-v4.1"
-ASSESS_VERSION = "assess-v4.3"
+ASSESS_VERSION = "assess-v4.4"
 
 EXTRACT_SYSTEM = """Du kodar vallöften i ett svenskt partis valmanifest. Målet är en komplett och dubblettfri
 lista över partiets åtaganden, där varje post senare ska kunna följas upp.
@@ -136,9 +136,10 @@ STATUS
 - infriat: åtagandet är genomfört i allt väsentligt.
 - delvis-infriat: tydliga beslut har fattats men de täcker bara en del av löftet, eller är svagare.
 - pagaende: beredning pågår (utredning, remiss, aviserad proposition) men inget slutligt beslut.
-- ej-infriat: inga beslut i löftets riktning. Används också för oppositionspartier som inte fått igenom frågan.
-- brutet: partiet satt i regering eller var stödparti och har aktivt gått emot löftet, eller mandatperioden
-  är slut utan att ens första steg tagits trots att partiet hade makt att agera.
+- ej-infriat: inga beslut i löftets riktning. Gäller både oppositionspartier som inte fått igenom frågan och
+  partier vid makten som inte genomfört löftet.
+- brutet: partiet satt i regering eller var stödparti och har aktivt gått emot löftet, dvs. själv drivit,
+  lagt fram eller röstat för beslut i motsatt riktning. Att löftet inte blev av räcker inte; det är ej-infriat.
   Använd ALDRIG brutet för ett parti som var i opposition under hela perioden.
 - ej-verifierbar: löftet är så vagt att det inte går att avgöra objektivt om det infriats
   (en allmän riktning utan mått eller tydlig åtgärd). Beskriv ändå kort vad som hänt inom området.
@@ -188,14 +189,12 @@ Partiets roll i regeringen efter valet: {next_role}. {horizon}
 
 FINAL_NO_PENDING = """Status pagaende får INTE användas. Det som bara bereddes vid periodens slut bedöms så här:
 - slutligt beslut fattat men inte i kraft: delvis-infriat
-- bara utredning eller avsikt, och partiet satt i regering eller var stödparti: brutet om partiet hade
-  makt att driva frågan men inte tog den till beslut, annars ej-infriat
-- partiet var i opposition: ej-infriat"""
+- bara utredning, avsikt eller inget alls: ej-infriat (brutet bara om partiet aktivt gått emot löftet)"""
 
 FINAL_PENDING_OK = """pagaende får användas bara om (a) löftet har en tidshorisont efter perioden och besluten hittills
 leder mot målet, eller (b) partiet sitter kvar vid makten och ett konkret förslag (remiss, lagrådsremiss,
 proposition) låg på bordet vid valdagen. En avsikt eller ett löst aviserat förslag räcker inte: bedöm då
-som om perioden vore avslutad (delvis-infriat, brutet eller ej-infriat enligt reglerna ovan)."""
+som om perioden vore avslutad (delvis-infriat eller ej-infriat enligt reglerna ovan)."""
 
 
 QUERY_SYSTEM = """Du hjälper till att söka i riksdagens dokumentdatabas (propositioner, betänkanden, SOU,

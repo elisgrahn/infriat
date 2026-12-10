@@ -80,7 +80,11 @@ promptversion, tokens, kostnad och statistik (`runs.stats`).
 ## Regler
 
 - Ett löfte publiceras bara om dess citat återfinns ordagrant i manifestet.
-- `brutet` får aldrig sättas för ett parti som varit i opposition hela perioden (kontrolleras i kod).
+- `brutet` betyder att partiet vid makten aktivt gått emot löftet. Att ett löfte inte blev av är `ej-infriat`.
+  `brutet` får aldrig sättas för ett parti som varit i opposition hela perioden (kontrolleras i kod).
+- Promptar får aldrig innehålla verkliga löften, partier eller fall som exempel, allra minst sådana ur
+  utvärderingsurvalet. Det överanpassar prompten till de fallen och gör utvärderingen missvisande. Beskriv
+  regler allmänt. Korrekthet går före gröna stickprov.
 - Primärkällor (riksdagen.se, regeringen.se) går före nyheter i bedömningar.
 - Hemligheter (service role-nyckel, API-nycklar) får aldrig hamna i koden, loggar eller chatten.
 - Elis anteckningar finns i hans valv (repot `elisgrahn/valv`, sidan `Ämnen/Infriat/Infriat.md`).
