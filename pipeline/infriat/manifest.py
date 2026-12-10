@@ -24,13 +24,16 @@ def manifest_path(year: int, party: str) -> Path:
 def read_pages(pdf: Path) -> list[str]:
     """En sträng per sida (index 0 = sida 1). Kräver pdftotext (poppler-utils).
 
+    -raw följer PDF:ens egen textordning. Utan det läser pdftotext tvärs över spalterna i
+    manifest med två spalter (t.ex. M 2026) och blandar ihop meningar.
+
     Inskannade PDF:er utan textlager har en OCR-fil bredvid sig (<namn>.ocr.txt, sidor
     separerade med form feed), framtagen med tesseract -l swe. Den används i så fall."""
     ocr = pdf.with_suffix(".ocr.txt")
     if ocr.exists():
         raw = ocr.read_text(encoding="utf-8").split("\f")
     else:
-        out = subprocess.run(["pdftotext", "-enc", "UTF-8", str(pdf), "-"], check=True, capture_output=True).stdout
+        out = subprocess.run(["pdftotext", "-raw", "-enc", "UTF-8", str(pdf), "-"], check=True, capture_output=True).stdout
         raw = out.decode("utf-8", errors="replace").split("\f")
         if raw and not raw[-1].strip():
             raw = raw[:-1]
