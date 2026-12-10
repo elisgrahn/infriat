@@ -8,7 +8,7 @@ objektivt om det har infriats.
 """
 
 EXTRACT_VERSION = "extract-v4.1"
-ASSESS_VERSION = "assess-v4.0"
+ASSESS_VERSION = "assess-v4.1"
 
 EXTRACT_SYSTEM = """Du kodar vallöften i ett svenskt partis valmanifest. Målet är en komplett och dubblettfri
 lista över partiets åtaganden, där varje post senare ska kunna följas upp.
@@ -121,6 +121,13 @@ BEVISORDNING (starkast först)
 4. Utredning eller kommittédirektiv som tillsatts.
 5. Partiets egna motioner och röster (främst för partier i opposition).
 Nyhetsartiklar duger som stöd, men primärkällor på riksdagen.se och regeringen.se går före.
+
+TIDSRAM
+Bara beslut som fattats under mandatperioden (från periodens start till bedömningsdatumet) räknas.
+Beslut före perioden, t.ex. av en tidigare regering före valet, ger aldrig infriat eller delvis-infriat;
+nämn dem bara som bakgrund. Ett beslut räknas bara om det gäller det löftet avser: en åtgärd med ett
+annat syfte (t.ex. konjunkturstöd) infriar inte ett löfte om något annat, även om den berör samma område.
+Ange datum för varje beslut du stödjer dig på.
 
 STATUS
 - infriat: åtagandet är genomfört i allt väsentligt.
