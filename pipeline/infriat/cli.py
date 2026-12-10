@@ -379,6 +379,26 @@ def cmd_probe(a) -> None:
         print("svarets struktur:", json.dumps(shape({k: v for k, v in raw.items()}), ensure_ascii=False))
 
 
+def cmd_probe_search(a) -> None:
+    """Prova varianter av Geminis sökverktyg på en enkel aktuell fråga och visa om svaret är sökförankrat."""
+    import os
+    import httpx as hx
+    key = os.environ["GEMINI_API_KEY"]
+    q = "Vad beslutade Sveriges riksdag om rotavdraget våren 2025? Sök på webben och svara kort med datum."
+    for model in a.models.split(","):
+        for tool in ({"googleSearch": {}}, {"google_search": {}}):
+            body = {"contents": [{"role": "user", "parts": [{"text": q}]}], "tools": [tool]}
+            r = hx.post(f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
+                        headers={"x-goog-api-key": key}, json=body, timeout=120)
+            if r.status_code >= 400:
+                print(f"{model} {list(tool)[0]}: HTTP {r.status_code} {r.text[:300]}")
+                continue
+            d = r.json()
+            meta = (d.get("candidates") or [{}])[0].get("groundingMetadata") or {}
+            print(f"{model} {list(tool)[0]}: frågor={meta.get('webSearchQueries')} träffar={len(meta.get('groundingChunks') or [])} "
+                  f"nycklar={list(meta)} usage={d.get('usageMetadata')}")
+
+
 def cmd_label_sheet(a) -> None:
     """Urval av 2022 års löften att handbedöma (se labels.pick_sample)."""
     sample = labels.pick_sample(sample_rows(DB()), a.n, a.seed)
@@ -450,6 +470,10 @@ def main(argv: list[str] | None = None) -> None:
     pr.add_argument("--id", required=True)
     pr.add_argument("--as-of", default="2026-09-13")
     pr.set_defaults(fn=cmd_probe)
+
+    ps = sub.add_parser("probe-search", help="prova Geminis sökverktyg på en enkel fråga")
+    ps.add_argument("--models", default="gemini-3.1-flash-lite,gemini-3.5-flash-lite,gemini-2.5-flash")
+    ps.set_defaults(fn=cmd_probe_search)
 
     vq = sub.add_parser("verify-quotes")
     vq.add_argument("--year", type=int, required=True)
