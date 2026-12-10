@@ -23,8 +23,11 @@ Sidan får ligga nere under bytet.
 - [ ] Rensa bort äldre testkörningar av C och M (`runs` med `is_eval`) när slutversionen är vald
 
 ### 3. Facit och utvärdering av bedömningar (nästa)
-- [ ] `infriat label-sheet --n 40` → Elis sätter status på ~40 löften från 2022 → `label-import`
-      (helst som ett kalkylark han kan fylla i på mobilen)
+- [x] Urval av 40 löften från 2022 (`infriat label-sheet`, frö 2026): 32 Tidölöften jämnt över v1-status
+      (6–7 vardera, även `brutet`) och partier, plus 8 oppositionslöften (C, MP, S, V; 2 var) som v1 aldrig
+      bedömde. Lagt i Google Kalkylark ”Infriat – facit 2022 (40 löften)” med rullista för status
+- [ ] Elis fyller i `ditt_status` (på mobilen) → Claude läser arket och för in i `eval_labels`
+      (`label-import`, tål omimport och `hoppa-over`)
 - [ ] `infriat eval-assess --providers gemini:…,deepseek:…,anthropic:…` på facit.
       DeepSeek och Claude kräver egna nycklar och kostar lite: Elis beslutar
 - [ ] Välj modell per steg efter träffsäkerhet per krona
@@ -69,4 +72,5 @@ Sidan får ligga nere under bytet.
 | 2026-12-10 | Bitar à 1 200 ord i en passage som ser redan hittade löften | Större bitar gav en tredjedel så många löften; separata efterpass ger inte alltid bättre resultat |
 | 2026-12-10 | Ett åtagande per post; upprepningar = ett löfte med flera citat | Varje post ska kunna bedömas för sig och räknas en gång |
 | 2026-12-10 | `pdftotext -raw` per sida | Tvåspaltiga manifest (M) blandades ihop |
+| 2026-12-10 | Facitet blandar statusar jämnt och tar med oppositionen | Annars mäts bara den vanligaste statusen, och regeln om `brutet` prövas aldrig |
 | 2026-12-10 | Sidnummer = PDF:ens fysiska sida, satt av citatkontrollen | Modellens sidnummer var ofta fel; passar en PDF-visare |

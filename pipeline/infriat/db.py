@@ -41,6 +41,15 @@ class DB:
             raise RuntimeError(f"{table}: {r.status_code} {r.text[:500]}")
         return r.json() if returning else []
 
+    def upsert(self, table: str, rows: list[dict]) -> None:
+        """Infoga eller skriv över på primärnyckeln (t.ex. rättat facit)."""
+        if not rows:
+            return
+        r = httpx.post(f"{self.url}/rest/v1/{table}", json=rows, timeout=120,
+                       headers={**self.h, "Prefer": "resolution=merge-duplicates,return=minimal"})
+        if r.status_code >= 400:
+            raise RuntimeError(f"{table}: {r.status_code} {r.text[:500]}")
+
     def update(self, table: str, query: str, values: dict) -> None:
         r = httpx.patch(f"{self.url}/rest/v1/{table}?{query}", headers=self.h, json=values, timeout=60)
         if r.status_code >= 400:

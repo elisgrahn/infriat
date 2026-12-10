@@ -158,3 +158,59 @@ def test_upgrade_umbrella_conditions_and_multipart(sd_pages):
     assert len(out.promises[1].quotes) == 2                                   # [...] blir två citat
     st = out.stats()
     assert st["paraply"] == 1 and st["konkreta"] == 2 and st["uppgraderade"] == 1 and st["nekade"] == 0
+
+
+def _fake_rows():
+    rows = []
+    tido = {"infriat": 150, "delvis-infriat": 130, "pagaende": 90, "ej-infriat": 27, "brutet": 11}
+    i = 0
+    for st, n in tido.items():
+        for k in range(n):
+            rows.append({"id": f"id{i}", "party": ["M", "KD", "L", "SD"][k % 4], "text": "t", "quote": "q",
+                         "page": 1, "v1_status": st, "v1_explanation": "e"})
+            i += 1
+    for p in ["C", "MP", "S", "V"]:
+        for k in range(50):
+            rows.append({"id": f"id{i}", "party": p, "text": "t", "quote": "q", "page": 2,
+                         "v1_status": None, "v1_explanation": None})
+            i += 1
+    return rows
+
+
+def test_label_sample_balanced_and_reproducible():
+    from collections import Counter
+
+    from infriat.labels import pick_sample
+    rows = _fake_rows()
+    s = pick_sample(rows, 40, seed=1)
+    assert len(s) == 40 and len({r["id"] for r in s}) == 40
+    assert s == pick_sample(rows, 40, seed=1)
+    st = Counter(r["v1_status"] for r in s)
+    assert st[None] == 8 and all(st[k] in (6, 7) for k in ["infriat", "delvis-infriat", "pagaende", "ej-infriat", "brutet"])
+    assert set(r["party"] for r in s) == {"M", "KD", "L", "SD", "C", "MP", "S", "V"}
+
+
+def test_label_sample_small_bucket_gives_quota_away():
+    from infriat.labels import pick_sample
+    rows = [r for r in _fake_rows() if r["v1_status"] != "brutet"][:300]
+    rows += [{"id": "b1", "party": "M", "text": "t", "quote": "q", "page": 1, "v1_status": "brutet", "v1_explanation": ""}]
+    s = pick_sample(rows, 40, seed=1, opposition_share=0)
+    assert len(s) == 40 and sum(r["v1_status"] == "brutet" for r in s) == 1
+
+
+def test_label_roundtrip(tmp_path):
+    import csv
+
+    from infriat.labels import COLUMNS, pick_sample, read_labels, write_csv
+    s = pick_sample(_fake_rows(), 5, seed=1)
+    f = tmp_path / "facit.csv"
+    write_csv(s, f)
+    rows = list(csv.reader(open(f, encoding="utf-8")))
+    st, note = COLUMNS.index("ditt_status"), COLUMNS.index("kommentar")
+    rows[1][st], rows[1][note] = "Infriat ", "klart enligt prop."
+    rows[2][st] = "kanske"
+    rows[3][st] = "hoppa-over"
+    csv.writer(open(f, "w", newline="", encoding="utf-8")).writerows(rows)
+    labels, warnings = read_labels(f, "2026-09-13")
+    assert labels == [{"promise_id": s[0]["id"], "status": "infriat", "as_of": "2026-09-13", "note": "klart enligt prop."}]
+    assert len(warnings) == 1

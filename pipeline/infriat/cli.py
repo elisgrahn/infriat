@@ -12,14 +12,13 @@ from __future__ import annotations
 import argparse
 import csv
 import json
-import random
 import uuid
 import sys
 from collections import Counter, defaultdict
 from datetime import date, datetime, timezone
 from pathlib import Path
 
-from . import prompts
+from . import labels, prompts
 from .assess import GovPeriod, assess_promise, source_kind
 from .db import DB
 from .extract import compare_to_reference, extract_manifest
@@ -277,42 +276,32 @@ def cmd_verify_quotes(a) -> None:
 
 # ---------------------------------------------------------------- facit
 def cmd_label_sheet(a) -> None:
-    """Stratifierat urval av 2022 års bedömda löften, med v1:s bedömning som utgångspunkt."""
+    """Urval av 2022 års löften att handbedöma (se labels.pick_sample)."""
     db = DB()
     parties = {p["id"]: p["abbreviation"] for p in db.select("parties")}
-    rows = db.select("promises", "select=id,party_id,text,quote,page,assessments(status,explanation,is_current)"
-                                 "&election_year=eq.2022")
-    by_status = defaultdict(list)
-    for r in rows:
+    rows = []
+    for r in db.select("promises", "select=id,party_id,text,quote,page,assessments(status,explanation,is_current)"
+                                   "&election_year=eq.2022"):
         cur = [x for x in r["assessments"] if x["is_current"]]
-        if cur:
-            by_status[cur[0]["status"]].append((r, cur[0]))
-    rng = random.Random(a.seed)
-    picked = []
-    per = max(1, a.n // len(by_status))
-    for st, items in by_status.items():
-        rng.shuffle(items)
-        picked += items[:per]
-    rng.shuffle(picked)
-    with open(a.out, "w", newline="", encoding="utf-8") as f:
-        w = csv.writer(f)
-        w.writerow(["promise_id", "parti", "lofte", "citat", "v1_status", "v1_forklaring", "ditt_status", "kommentar"])
-        for r, cur in picked[: a.n]:
-            w.writerow([r["id"], parties[r["party_id"]], r["text"], r["quote"], cur["status"], cur["explanation"], "", ""])
-    print(f"Skrev {min(a.n, len(picked))} rader till {a.out}. Fyll i kolumnen ditt_status "
-          "(infriat, delvis-infriat, pagaende, ej-infriat, brutet, ej-verifierbar).")
+        rows.append({"id": r["id"], "party": parties[r["party_id"]], "text": r["text"], "quote": r["quote"],
+                     "page": r["page"], "v1_status": cur[0]["status"] if cur else None,
+                     "v1_explanation": cur[0]["explanation"] if cur else None})
+    sample = labels.pick_sample(rows, a.n, a.seed)
+    labels.write_csv(sample, a.out)
+    print(f"Skrev {len(sample)} rader till {a.out}: " + ", ".join(
+        f"{k}: {v}" for k, v in sorted(Counter(r["v1_status"] or "obedömt" for r in sample).items())))
+    print("Fyll i ditt_status (" + ", ".join(labels.STATUSES) + ").")
 
 
 def cmd_label_import(a) -> None:
-    db = DB()
-    valid = {"infriat", "delvis-infriat", "pagaende", "ej-infriat", "brutet", "ej-verifierbar"}
-    rows = []
-    with open(a.file, encoding="utf-8") as f:
-        for r in csv.DictReader(f):
-            st = (r.get("ditt_status") or "").strip()
-            if st in valid:
-                rows.append({"promise_id": r["promise_id"], "status": st, "as_of": a.as_of, "note": r.get("kommentar") or None})
-    db.insert("eval_labels", rows, returning=False)
+    rows, warnings = labels.read_labels(a.file, a.as_of)
+    for w in warnings:
+        print("varning:", w)
+    if a.dry_run:
+        print(f"{len(rows)} facitrader skulle importeras: " + ", ".join(
+            f"{k}: {v}" for k, v in Counter(r["status"] for r in rows).most_common()))
+        return
+    DB().upsert("eval_labels", rows)
     print(f"Importerade {len(rows)} facitrader.")
 
 
@@ -364,6 +353,7 @@ def main(argv: list[str] | None = None) -> None:
     li = sub.add_parser("label-import")
     li.add_argument("file")
     li.add_argument("--as-of", default="2026-09-13", help="datum som facit gäller per (mandatperiodens slut)")
+    li.add_argument("--dry-run", action="store_true")
     li.set_defaults(fn=cmd_label_import)
 
     a = ap.parse_args(argv)
