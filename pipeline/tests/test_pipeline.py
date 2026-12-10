@@ -184,7 +184,7 @@ def test_label_sample_balanced_and_reproducible():
     rows = _fake_rows()
     s = pick_sample(rows, 40, seed=1)
     assert len(s) == 40 and len({r["id"] for r in s}) == 40
-    assert s == pick_sample(rows, 40, seed=1)
+    assert s == pick_sample(rows, 40, seed=1) == pick_sample(list(reversed(rows)), 40, seed=1)
     st = Counter(r["v1_status"] for r in s)
     assert st[None] == 8 and all(st[k] in (6, 7) for k in ["infriat", "delvis-infriat", "pagaende", "ej-infriat", "brutet"])
     assert set(r["party"] for r in s) == {"M", "KD", "L", "SD", "C", "MP", "S", "V"}

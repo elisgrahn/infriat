@@ -53,6 +53,7 @@ def _take_balanced(buckets: dict[str, list[dict]], n: int) -> list[dict]:
 def pick_sample(rows: list[dict], n: int = 40, seed: int = 2026, opposition_share: float = 0.2) -> list[dict]:
     """rows: {id, party, text, quote, page, v1_status, v1_explanation}; v1_status None om obedömt."""
     rng = random.Random(seed)
+    rows = sorted(rows, key=lambda r: r["id"])  # samma urval oavsett i vilken ordning databasen svarar
     assessed = [r for r in rows if r.get("v1_status")]
     # Bara partier som v1 inte bedömde alls (oppositionen); obedömda SD-löften hoppas över.
     assessed_parties = {r["party"] for r in assessed}
