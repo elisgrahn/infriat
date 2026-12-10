@@ -14,7 +14,9 @@ import re
 from collections import Counter
 from itertools import combinations
 
-NEAR = [{"infriat", "delvis-infriat"}, {"ej-infriat", "brutet"}]
+# Bara gradskillnad räknas som nära. ej-infriat och brutet skiljer sig i sak: brutet kräver att
+# partiet hade makt och gick emot löftet (t.ex. L:s klimatlöften 2022), ej-infriat gör det inte.
+NEAR = [{"infriat", "delvis-infriat"}]
 PROP_RE = re.compile(r"[Pp]rop(?:osition)?\.?\s*(\d{4}/\d{2}):(\d{1,3})\b")
 
 
