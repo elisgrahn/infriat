@@ -214,3 +214,31 @@ def test_label_roundtrip(tmp_path):
     labels, warnings = read_labels(f, "2026-09-13")
     assert labels == [{"promise_id": s[0]["id"], "status": "infriat", "as_of": "2026-09-13", "note": "klart enligt prop."}]
     assert len(warnings) == 1
+
+
+def test_compare_agreement_and_kappa():
+    from infriat.compare import agreement, cited_props, cohen_kappa
+    preds = {"a": {"1": "infriat", "2": "brutet", "3": "pagaende"},
+             "b": {"1": "delvis-infriat", "2": "brutet", "3": "pagaende"},
+             "c": {"1": "infriat", "2": "ej-infriat", "3": "infriat", "4": "infriat"}}
+    ag = agreement(preds)
+    assert ag["n"] == 3 and ag["unanimous"] == 0
+    ab = next(p for p in ag["pairs"] if (p["a"], p["b"]) == ("a", "b"))
+    assert round(ab["exact"], 2) == 0.67 and ab["near"] == 1.0
+    assert ag["per_promise"]["1"]["majority"] == "infriat" and ag["per_promise"]["3"]["majority"] == "pagaende"
+    assert ag["vs_majority"]["a"] == 1.0
+    assert cohen_kappa(["x", "y"], ["x", "y"]) == 1.0 and cohen_kappa(["x", "x"], ["x", "x"]) == 1.0
+    assert cited_props("enligt prop. 2023/24:13 och Proposition 2025/26:201") == {("2023/24", 13), ("2025/26", 201)}
+
+
+def test_compare_report_with_fake(monkeypatch):
+    from infriat import cli, riksdagen
+    from infriat.schemas import Assessment, SourceRef
+    monkeypatch.setattr(riksdagen, "prop_exists", lambda rm, nr: nr == 13)
+    A = lambda st, expl="": Assessment(status=st, confidence="hog", explanation=expl or "x", tldr="t",
+                                       sources=[SourceRef(url="https://www.riksdagen.se/x")])
+    rows = [{"id": "1", "text": "Sänkt skatt på pension"}, {"id": "2", "text": "Fler poliser"}]
+    res = {"gemini:g": {"1": A("infriat", "prop. 2023/24:13"), "2": A("pagaende")},
+           "deepseek:d": {"1": A("infriat", "prop. 2023/24:999"), "2": A("delvis-infriat")}}
+    rep = cli.compare_report(rows, res, {"gemini:g": 0.01, "deepseek:d": None})
+    assert "alla eniga om 1" in rep and "2023/24:999" in rep and "Fler poliser" in rep

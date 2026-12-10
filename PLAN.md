@@ -26,10 +26,11 @@ Sidan får ligga nere under bytet.
 - [x] Urval av 40 löften från 2022 (`infriat label-sheet`, frö 2026): 32 Tidölöften jämnt över v1-status
       (6–7 vardera, även `brutet`) och partier, plus 8 oppositionslöften (C, MP, S, V; 2 var) som v1 aldrig
       bedömde. Lagt i Google Kalkylark ”Infriat – facit 2022 (40 löften)” med rullista för status
-- [ ] Elis fyller i `ditt_status` (på mobilen) → Claude läser arket och för in i `eval_labels`
-      (`label-import`, tål omimport och `hoppa-over`)
-- [ ] `infriat eval-assess --providers gemini:…,deepseek:…,anthropic:…` på facit.
-      DeepSeek och Claude kräver egna nycklar och kostar lite: Elis beslutar
+- [~] Handfacit lagt på is (Elis: inget entydigt facit finns, och han är inte statsvetare).
+      Arket finns kvar om vi vill granska de oeniga fallen senare
+- [ ] `infriat compare-assess --providers gemini:…,deepseek:…,anthropic:… --limit 5` (provkörning),
+      sedan alla 40. Jämför modellerna mot varandra: överensstämmelse, kappa, påhittade propositioner,
+      andel primärkällor, kostnad. DeepSeek och Claude kräver egna nycklar (GitHub-hemligheter)
 - [ ] Välj modell per steg efter träffsäkerhet per krona
 - [ ] Bedöm alla 2022-löften (slutbedömning, mandatperioden är slut) och publicera efter granskning
 
@@ -73,4 +74,5 @@ Sidan får ligga nere under bytet.
 | 2026-12-10 | Ett åtagande per post; upprepningar = ett löfte med flera citat | Varje post ska kunna bedömas för sig och räknas en gång |
 | 2026-12-10 | `pdftotext -raw` per sida | Tvåspaltiga manifest (M) blandades ihop |
 | 2026-12-10 | Facitet blandar statusar jämnt och tar med oppositionen | Annars mäts bara den vanligaste statusen, och regeln om `brutet` prövas aldrig |
+| 2026-12-10 | Jämför modeller mot varandra i stället för mot handfacit | Inget entydigt facit finns för nyanserade löften; oenighet pekar ut de svåra fallen, och påhittade beteckningar går att kontrollera mot riksdagen |
 | 2026-12-10 | Sidnummer = PDF:ens fysiska sida, satt av citatkontrollen | Modellens sidnummer var ofta fel; passar en PDF-visare |

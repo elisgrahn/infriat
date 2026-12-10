@@ -41,3 +41,14 @@ def format_docs(docs: list[dict]) -> str:
     if not docs:
         return "(inga träffar)"
     return "\n".join(f"- {d['typ']} {d['rm']}:{d['beteckning']} ({d['datum']}) {d['titel']} – {d['url']}" for d in docs)
+
+
+def prop_exists(rm: str, nr: int) -> bool | None:
+    """Finns proposition rm:nr (t.ex. 2023/24:13)? None om riksdagen inte svarar."""
+    try:
+        r = httpx.get(API, params={"doktyp": "prop", "rm": rm, "bet": str(nr), "utformat": "json", "sz": 20}, timeout=60)
+        r.raise_for_status()
+        items = (r.json().get("dokumentlista") or {}).get("dokument") or []
+    except (httpx.HTTPError, ValueError):
+        return None
+    return any(d.get("rm") == rm and str(d.get("beteckning")) == str(nr) for d in items)

@@ -4,6 +4,7 @@
     infriat assess   --year 2022 --provider deepseek:deepseek-flash --limit 20 [--write]
     infriat eval-extract --year 2026 --party SD --providers gemini:...,deepseek:...
     infriat eval-assess  --providers gemini:...,deepseek:...,anthropic:...
+    infriat compare-assess --providers gemini:...,deepseek:...,anthropic:... --limit 5 --out ut
     infriat label-sheet --n 40 --out facit.csv     (underlag för handgranskning)
     infriat label-import facit.csv
 """
@@ -18,7 +19,7 @@ from collections import Counter, defaultdict
 from datetime import date, datetime, timezone
 from pathlib import Path
 
-from . import labels, prompts
+from . import compare, labels, prompts
 from .assess import GovPeriod, assess_promise, source_kind
 from .db import DB
 from .extract import compare_to_reference, extract_manifest
@@ -202,11 +203,12 @@ def save_assessment(db: DB, run_id: str, promise_id: str, out, is_eval: bool) ->
                           for s in a.sources], returning=False)
 
 
-def run_assessments(db: DB, provider, rows: list[dict], *, is_eval: bool, as_of: date, search: bool) -> dict[str, str]:
+def run_assessments(db: DB, provider, rows: list[dict], *, is_eval: bool, as_of: date, search: bool) -> tuple[dict, Usage]:
+    """Bedöm löftena och spara. Returnerar ({löftes-id: Assessment}, användning)."""
     parties = {p["id"]: p for p in db.select("parties")}
     gov = periods(db)
     run_id = start_run(db, "assess", provider, prompts.ASSESS_VERSION, is_eval)
-    usage, predicted = Usage(), {}
+    usage, done = Usage(), {}
     for i, r in enumerate(rows, 1):
         p = parties[r["party_id"]]
         promise = {**r, "party_abbr": p["abbreviation"], "party_name": p["name"]}
@@ -215,12 +217,12 @@ def run_assessments(db: DB, provider, rows: list[dict], *, is_eval: bool, as_of:
             print(f"  [{i}/{len(rows)}] fel: {out.error[:200]}")
             continue
         usage.add(out.result.usage)
-        predicted[r["id"]] = out.assessment.status
+        done[r["id"]] = out.assessment
         save_assessment(db, run_id, r["id"], out, is_eval)
         print(f"  [{i}/{len(rows)}] {p['abbreviation']}: {out.assessment.status} ({out.assessment.confidence}) – {r['text'][:70]}")
     finish_run(db, run_id, provider, usage)
     print_usage(provider, usage)
-    return predicted
+    return done, usage
 
 
 def cmd_assess(a) -> None:
@@ -243,7 +245,8 @@ def cmd_eval_assess(a) -> None:
         provider = get_provider(spec)
         print(f"\n== {spec} ({len(rows)} löften)")
         as_of = date.fromisoformat(max(l["as_of"] for l in labels.values()))
-        pred = run_assessments(db, provider, rows, is_eval=True, as_of=as_of, search=not a.no_search)
+        done, _ = run_assessments(db, provider, rows, is_eval=True, as_of=as_of, search=not a.no_search)
+        pred = {k: v.status for k, v in done.items()}
         gold = {k: labels[k]["status"] for k in pred}
         correct = sum(pred[k] == gold[k] for k in pred)
         near = sum(pred[k] == gold[k] or {pred[k], gold[k]} <= {"infriat", "delvis-infriat"}
@@ -275,9 +278,8 @@ def cmd_verify_quotes(a) -> None:
 
 
 # ---------------------------------------------------------------- facit
-def cmd_label_sheet(a) -> None:
-    """Urval av 2022 års löften att handbedöma (se labels.pick_sample)."""
-    db = DB()
+def sample_rows(db: DB) -> list[dict]:
+    """2022 års löften med v1:s bedömning, i det format labels.pick_sample vill ha."""
     parties = {p["id"]: p["abbreviation"] for p in db.select("parties")}
     rows = []
     for r in db.select("promises", "select=id,party_id,text,quote,page,assessments(status,explanation,is_current)"
@@ -286,7 +288,76 @@ def cmd_label_sheet(a) -> None:
         rows.append({"id": r["id"], "party": parties[r["party_id"]], "text": r["text"], "quote": r["quote"],
                      "page": r["page"], "v1_status": cur[0]["status"] if cur else None,
                      "v1_explanation": cur[0]["explanation"] if cur else None})
-    sample = labels.pick_sample(rows, a.n, a.seed)
+    return rows
+
+
+def cmd_compare_assess(a) -> None:
+    """Låt flera modeller bedöma samma löften och jämför dem med varandra (inget facit behövs)."""
+    db = DB()
+    ids = a.ids.split(",") if a.ids else [r["id"] for r in labels.pick_sample(sample_rows(db), a.n, a.seed)]
+    rows = load_promises(db, 2022, "all", None, ids=ids)
+    rows.sort(key=lambda r: ids.index(r["id"]))
+    rows = rows[: a.limit] if a.limit else rows
+    as_of = date.fromisoformat(a.as_of)
+    results, costs = {}, {}
+    for spec in a.providers.split(","):
+        provider = get_provider(spec)
+        print(f"\n== {spec} ({len(rows)} löften)")
+        results[spec], usage = run_assessments(db, provider, rows, is_eval=True, as_of=as_of, search=not a.no_search)
+        cost = estimate_cost(provider.name, provider.model, usage)
+        costs[spec] = cost if cost is not None else f"{usage.input_tokens // 1000}k/{usage.output_tokens // 1000}k tokens"
+    report = compare_report(rows, results, costs)
+    print("\n" + report)
+    if a.out:
+        out = Path(a.out)
+        out.mkdir(parents=True, exist_ok=True)
+        (out / "jamforelse.md").write_text(report, encoding="utf-8")
+        (out / "jamforelse.json").write_text(json.dumps({
+            spec: {k: v.model_dump() for k, v in res.items()} for spec, res in results.items()},
+            ensure_ascii=False, indent=1), encoding="utf-8")
+
+
+def compare_report(rows: list[dict], results: dict, costs: dict) -> str:
+    from . import riksdagen
+    preds = {s: {k: v.status for k, v in res.items()} for s, res in results.items()}
+    ag = compare.agreement(preds)
+    text = {r["id"]: r["text"] for r in rows}
+    L = [f"# Jämförelse av bedömningar ({ag['n']} löften, alla eniga om {ag['unanimous']})", "",
+         "| leverantör | kostnad | lika majoriteten | källor/bedömning | primärkällor | prop. som finns | statusfördelning |",
+         "|---|---|---|---|---|---|---|"]
+    prop_cache: dict = {}
+    for s, res in results.items():
+        st = compare.source_stats(list(res.values()))
+        props = set().union(*(compare.cited_props(v.explanation) for v in res.values())) if res else set()
+        for p in props:
+            if p not in prop_cache:
+                prop_cache[p] = riksdagen.prop_exists(*p)
+        ok = sum(prop_cache[p] is True for p in props)
+        checked = sum(prop_cache[p] is not None for p in props)
+        vm = ag["vs_majority"].get(s)
+        c = costs.get(s)
+        L.append(f"| {s} | {'?' if c is None else c if isinstance(c, str) else f'${c:.2f}'} | {'–' if vm is None else f'{vm:.0%}'} "
+                 f"| {st['sources_per_assessment']:.1f} | {st['primary_share']:.0%} | {ok}/{checked} "
+                 f"| {', '.join(f'{k} {v}' for k, v in sorted(ag['distribution'][s].items()))} |")
+    L += ["", "| par | exakt | nära | kappa |", "|---|---|---|---|"]
+    for p in ag["pairs"]:
+        kappa = "–" if p["kappa"] is None else f"{p['kappa']:.2f}"
+        L.append(f"| {p['a']} – {p['b']} | {p['exact']:.0%} | {p['near']:.0%} | {kappa} |")
+    missing = [p for p, v in prop_cache.items() if v is False]
+    if missing:
+        L += ["", "Propositioner som inte hittades hos riksdagen (möjligen påhittade): "
+              + ", ".join(f"{rm}:{nr}" for rm, nr in sorted(missing))]
+    L += ["", "## Oeniga löften (granska dessa först)", ""]
+    for k, p in ag["per_promise"].items():
+        if not p["unanimous"]:
+            votes = ", ".join(f"{s.split(':')[0]}: {v}" for s, v in p["votes"].items())
+            L.append(f"- {text.get(k, k)[:90]} — {votes}")
+    return "\n".join(L)
+
+
+def cmd_label_sheet(a) -> None:
+    """Urval av 2022 års löften att handbedöma (se labels.pick_sample)."""
+    sample = labels.pick_sample(sample_rows(DB()), a.n, a.seed)
     labels.write_csv(sample, a.out)
     print(f"Skrev {len(sample)} rader till {a.out}: " + ", ".join(
         f"{k}: {v}" for k, v in sorted(Counter(r["v1_status"] or "obedömt" for r in sample).items())))
@@ -338,6 +409,17 @@ def main(argv: list[str] | None = None) -> None:
     ea.add_argument("--limit", type=int)
     ea.add_argument("--no-search", action="store_true")
     ea.set_defaults(fn=cmd_eval_assess)
+
+    ca = sub.add_parser("compare-assess", help="flera modeller bedömer samma löften; jämförs mot varandra")
+    ca.add_argument("--providers", required=True)
+    ca.add_argument("--n", type=int, default=40, help="antal löften i urvalet (samma urval som label-sheet)")
+    ca.add_argument("--seed", type=int, default=2026)
+    ca.add_argument("--ids", help="kommaseparerade löftes-id i stället för urvalet")
+    ca.add_argument("--limit", type=int, help="bara de första N i urvalet (provkörning)")
+    ca.add_argument("--as-of", default="2026-09-13")
+    ca.add_argument("--no-search", action="store_true")
+    ca.add_argument("--out")
+    ca.set_defaults(fn=cmd_compare_assess)
 
     vq = sub.add_parser("verify-quotes")
     vq.add_argument("--year", type=int, required=True)

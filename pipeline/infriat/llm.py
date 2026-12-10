@@ -22,6 +22,8 @@ PRICES: dict[str, tuple[float, float]] = {
     "gemini-3.1-flash-lite": (0.25, 1.50),
     "gemini-3.5-flash-lite": (0.30, 2.50),
     "gemini-3.6-flash": (0.75, 3.75),
+    "claude-haiku-5-5": (0.10, 0.50),   # upp till 100k tokens i prompten
+    "claude-sonnet-5-5": (2.00, 10.00),
 }
 SEARCH_PRICE_PER_1000 = {"gemini-2": 35.0, "gemini-3": 14.0, "anthropic": 10.0, "deepseek": 0.0}
 
