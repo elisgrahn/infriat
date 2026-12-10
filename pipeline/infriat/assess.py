@@ -1,6 +1,7 @@
 """Bedömning av om ett löfte har infriats."""
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from datetime import date
 
@@ -37,6 +38,22 @@ def mandate_text(abbr: str, periods: list[GovPeriod], term_start: date, term_end
     return ("\n".join(lines) or "- okänt"), strongest
 
 
+def next_role(abbr: str, periods: list[GovPeriod], term_end: date, today: date) -> str | None:
+    """Partiets starkaste roll i regeringar som tillträtt efter valdagen (None om ingen ny regering finns än)."""
+    later = [p for p in periods if p.start > term_end and p.start <= today]
+    if not later:
+        return None
+    _, strongest = mandate_text(abbr, later, later[0].start, today)
+    return strongest
+
+
+def horizon_after(promise: dict, term_end: date) -> int | None:
+    """Ett årtal efter periodens slut i löftet (t.ex. "till 2030"), annars None."""
+    text = " ".join(str(promise.get(k) or "") for k in ("text", "quote", "conditions"))
+    years = [int(y) for y in re.findall(r"\b(20[2-9]\d)\b", text) if int(y) > term_end.year]
+    return max(years) if years else None
+
+
 @dataclass
 class AssessOutput:
     assessment: Assessment | None
@@ -44,19 +61,31 @@ class AssessOutput:
     error: str | None = None
 
 
+def final_text(nxt: str | None, horizon: int | None, allow_pending: bool) -> str:
+    role = {"regeringsparti": "regeringsparti", "stödparti": "stödparti", "opposition": "i opposition",
+            None: "okänd (ingen ny regering har tillträtt)"}[nxt]
+    return prompts.ASSESS_FINAL.format(
+        next_role=role, horizon=f"Löftet har tidshorisonten {horizon}." if horizon else "Löftet har ingen tidshorisont efter perioden.",
+        pending=prompts.FINAL_PENDING_OK if allow_pending else prompts.FINAL_NO_PENDING)
+
+
 def assess_promise(provider: Provider, promise: dict, periods: list[GovPeriod], *, as_of: date,
                    search: bool = True, use_riksdagen: bool = True) -> AssessOutput:
     year = promise["election_year"]
     term_start, term_end = TERMS[year]
     end = min(term_end, as_of)
-    final = as_of >= term_end  # slutbedömning: perioden är över, inget kan längre vara pågående
+    final = as_of >= term_end  # slutbedömning: bokslut för perioden
+    nxt = next_role(promise["party_abbr"], periods, term_end, date.today()) if final else None
+    horizon = horizon_after(promise, term_end) if final else None
+    # pagaende är bara rimligt i ett bokslut om löftet sträcker sig förbi perioden eller partiet sitter kvar vid makten
+    allow_pending = bool(horizon) or nxt in ("regeringsparti", "stödparti")
     mandate, strongest = mandate_text(promise["party_abbr"], periods, term_start, end)
     docs = riksdagen.search(riksdagen.keywords(promise["text"]), term_start, end,
                             include_motions=(strongest == "opposition")) if use_riksdagen else []
     user = prompts.ASSESS_USER.format(
         party_name=promise["party_name"], party_abbr=promise["party_abbr"], year=year, text=promise["text"],
         page=promise.get("page") or "?", quote=promise["quote"], specificity=promise.get("specificity") or "?", kind=promise.get("kind") or "okänd",
-        final=prompts.ASSESS_FINAL if final else "", conditions=promise.get("conditions") or "inga angivna", term_start=term_start, term_end=term_end,
+        final=final_text(nxt, horizon, allow_pending) if final else "", conditions=promise.get("conditions") or "inga angivna", term_start=term_start, term_end=term_end,
         mandate=mandate, as_of=as_of, riksdagen=riksdagen.format_docs(docs))
     try:
         res = provider.generate(system=prompts.ASSESS_SYSTEM, user=user, schema=json_schema(Assessment), search=search)
@@ -68,7 +97,7 @@ def assess_promise(provider: Provider, promise: dict, periods: list[GovPeriod], 
         a.status = "ej-infriat"
         a.explanation += " (Status justerad: partiet var i opposition under perioden.)"
     # Regelkontroll: i en slutbedömning finns inget pågående.
-    if final and a.status == "pagaende":
+    if final and a.status == "pagaende" and not allow_pending:
         a.status = "ej-infriat"
         a.explanation += " (Status justerad: mandatperioden är slut, inget slutligt beslut fattades.)"
     # Slå ihop modellens egna källor med leverantörens sökcitat

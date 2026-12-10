@@ -301,15 +301,26 @@ def test_parse_json_ignores_footnotes():
     assert parse_json("[{\"a\": 1}]") == [{"a": 1}]
 
 
-def test_final_assessment_has_no_pagaende(monkeypatch):
+def test_final_assessment_pagaende_rules(monkeypatch):
     monkeypatch.setattr("infriat.riksdagen.search", lambda *a, **k: [])
     resp = {"status": "pagaende", "confidence": "medel", "explanation": "x", "tldr": "y", "sources": []}
     promise = {"election_year": 2022, "party_abbr": "L", "party_name": "Liberalerna", "text": "Gör skolvalet obligatoriskt",
                "quote": "obligatoriskt skolval", "page": 3, "kind": "atgard"}
+    opp = {**promise, "party_abbr": "V", "party_name": "Vänsterpartiet"}
     prov = FakeProvider(responses=[resp])
-    out = assess_promise(prov, promise, PERIODS, as_of=date(2026, 9, 13))
-    assert out.assessment.status == "ej-infriat"
-    assert "SLUTBEDÖMNING" in prov.calls[-1]["user"] and "Löftestyp: atgard" in prov.calls[-1]["user"]
+    out = assess_promise(prov, opp, PERIODS, as_of=date(2026, 9, 13))
+    assert out.assessment.status == "ej-infriat"  # V i opposition efter valet, ingen horisont
+    assert "BOKSLUT" in prov.calls[-1]["user"] and "Löftestyp: atgard" in prov.calls[-1]["user"]
+    # L sitter kvar i regeringen efter valet: pågående tillåts om ett konkret förslag finns
+    out = assess_promise(FakeProvider(responses=[dict(resp)]), promise, PERIODS, as_of=date(2026, 9, 13))
+    assert out.assessment.status == "pagaende"
+    # (next_role beräknas mot dagens datum; Kristersson II tillträdde 2026-12-04)
+    from infriat.assess import next_role, horizon_after
+    assert next_role("L", PERIODS, date(2026, 9, 13), date(2027, 1, 1)) == "regeringsparti"
+    assert next_role("V", PERIODS, date(2026, 9, 13), date(2027, 1, 1)) == "opposition"
+    assert next_role("L", PERIODS, date(2026, 9, 13), date(2026, 10, 1)) is None
+    assert horizon_after({"text": "Nettonoll till 2045"}, date(2026, 9, 13)) == 2045
+    assert horizon_after({"text": "Fler poliser 2024"}, date(2026, 9, 13)) is None
     prov = FakeProvider(responses=[dict(resp)])
     out = assess_promise(prov, promise, PERIODS, as_of=date(2025, 1, 1))
-    assert out.assessment.status == "pagaende" and "SLUTBEDÖMNING" not in prov.calls[-1]["user"]
+    assert out.assessment.status == "pagaende" and "BOKSLUT" not in prov.calls[-1]["user"]

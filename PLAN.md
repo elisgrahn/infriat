@@ -37,8 +37,21 @@ Sidan får ligga nere under bytet.
       sitt håll, och samma löfte i v1- och v2-formulering kan få olika status av samma modell
 - [x] Gemini söker bara om research-anropet saknar systemprompt (tvåstegsanrop i `GeminiProvider`);
       sökträffarna sparas som källor med riktig adress i stället för Googles omdirigeringslänk
+- [x] Bokslut efter valdagen (`assess-v4.2`): `pagaende` spärras, utom när löftet har en tidshorisont efter
+      perioden (t.ex. 2030) eller partiet sitter kvar vid makten efter valet och ett konkret förslag låg på
+      bordet. Regler för utfalls- och status quo-löften. Kristersson II: M, C, KD, L med stöd av SD
 - [ ] Välj modell per steg efter träffsäkerhet per krona
 - [ ] Bedöm alla 2022-löften (slutbedömning, mandatperioden är slut) och publicera efter granskning
+
+### Idéer (inte påbörjade, håll oss till 2022 och 2026 tills vidare)
+- **Regeringens löften som eget läge.** Wikipedia har ett avsnitt med regeringens löften och uppföljning
+  under sidan för varje regering (t.ex. sv.wikipedia.org/wiki/Regeringen_Kristersson_I). Det är det närmaste
+  ett oberoende facit som finns, men det gäller regeringens löften (Tidöavtalet m.m.), inte manifesten.
+  Wikipedia nås inte från Claudes molnmiljö; hämta via GitHub Actions.
+- **Från vallöfte till regeringspolitik.** Matcha regeringens löften mot partiernas manifest före valet
+  (oberoende av status, ren matchning, ett löfte kan matcha flera partier). Visar vilka löften som fördes
+  över och vilka som ströks, och kan ritas som ett flödesdiagram (Sankey) över vilka partier som fick mest
+  inflytande efter valet.
 
 ### 4. Granskning och publicering
 - [ ] Enkelt granskningsflöde för Elis: lista ogranskade bedömningar, godkänn/avvisa (`review`)

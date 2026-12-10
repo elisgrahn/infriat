@@ -182,10 +182,17 @@ Bedöm löftets status per bedömningsdatumet."""
 
 
 ASSESS_FINAL = """
-SLUTBEDÖMNING: mandatperioden är slut. Status pagaende får INTE användas. Det som bara bereddes vid
-periodens slut (utredning, remiss, aviserat förslag) bedöms så här:
-- ett slutligt beslut är fattat men har inte trätt i kraft: delvis-infriat
+BOKSLUT: mandatperioden är slut och bedömningen gäller läget vid valdagen.
+Partiets roll i regeringen efter valet: {next_role}. {horizon}
+{pending}"""
+
+FINAL_NO_PENDING = """Status pagaende får INTE användas. Det som bara bereddes vid periodens slut bedöms så här:
+- slutligt beslut fattat men inte i kraft: delvis-infriat
 - bara utredning eller avsikt, och partiet satt i regering eller var stödparti: brutet om partiet hade
   makt att driva frågan men inte tog den till beslut, annars ej-infriat
-- partiet var i opposition: ej-infriat
-"""
+- partiet var i opposition: ej-infriat"""
+
+FINAL_PENDING_OK = """pagaende får användas bara om (a) löftet har en tidshorisont efter perioden och besluten hittills
+leder mot målet, eller (b) partiet sitter kvar vid makten och ett konkret förslag (remiss, lagrådsremiss,
+proposition) låg på bordet vid valdagen. En avsikt eller ett löst aviserat förslag räcker inte: bedöm då
+som om perioden vore avslutad (delvis-infriat, brutet eller ej-infriat enligt reglerna ovan)."""
