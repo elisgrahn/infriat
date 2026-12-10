@@ -3,7 +3,6 @@ from datetime import date
 import pytest
 
 from infriat.assess import GovPeriod, assess_promise, mandate_text
-from infriat.extract import extract_manifest
 from infriat.llm import FakeProvider, parse_json
 from infriat.manifest import chunk_pages, manifest_path, read_pages
 from infriat.schemas import Assessment, ExtractionResult, json_schema
@@ -58,18 +57,40 @@ def test_schema_has_no_refs():
         assert "$ref" not in str(json_schema(model))
 
 
-def test_extract_verifies_and_dedupes(sd_pages):
-    page = next(i for i, p in enumerate(sd_pages) if len(p.split()) > 80)
-    real = " ".join(sd_pages[page].split()[10:30])
-    item = {"text": "Göra något", "quote": real, "page": page + 1, "category": "ovrigt", "specificity": 3,
-            "is_status_quo": False, "is_red_line": False}
-    fake_item = {**item, "quote": "Detta står inte i manifestet över huvud taget, inte ett enda ord av det"}
-    responses = [{"promises": [item, dict(item, specificity=4), fake_item]}]
-    prov = FakeProvider(responses=responses)
-    out = extract_manifest(prov, sd_pages, party_name="Sverigedemokraterna", party_abbr="SD", year=2026,
-                           max_words=100000, log=lambda *_: None)
-    assert len(out.promises) == 1 and out.promises[0].promise.specificity == 4
-    assert len(out.rejected) == 1
+def _item(ref, quote, page, **kw):
+    base = {"ref": ref, "same_as": None, "text": f"Göra {ref}", "quote": quote, "page": page, "category": "ovrigt",
+            "kind": "atgard", "specificity": 3, "is_red_line": False, "related_to": []}
+    return {**base, **kw}
+
+
+def test_extract_merges_splits_links_and_rejects(sd_pages):
+    pg = [i for i, p in enumerate(sd_pages) if len(p.split()) > 120][:2]
+    q1 = " ".join(sd_pages[pg[0]].split()[10:30])
+    q2 = " ".join(sd_pages[pg[1]].split()[40:60])
+    chunk1 = {"promises": [
+        _item("n1", q1, pg[0] + 1, text="Sänka elskatten", related_to=["n2"]),
+        _item("n2", q1, pg[0] + 1, text="Pausa effektavgifterna"),          # uppdelad mening, samma citat
+        _item("n3", "Detta står inte i manifestet över huvud taget, inte ett enda ord", 1),
+    ]}
+    chunk2 = {"promises": [
+        _item("n1", q2, pg[1] + 1, same_as="P1", text="Sänk skatten på el"),  # upprepning → extra citat
+        _item("n2", q2, pg[1] + 1, text="Göra något nytt", related_to=["P2"]),
+    ]}
+    prov = FakeProvider(responses=[chunk1, chunk2])
+    pages = sd_pages
+    from infriat import extract as ex
+    real_chunk = ex.chunk_pages
+    ex.chunk_pages = lambda pages, max_words: real_chunk(pages, 10**6)[:1] * 2   # två bitar
+    try:
+        out = ex.extract_manifest(prov, pages, party_name="SD", party_abbr="SD", year=2026, log=lambda *_: None)
+    finally:
+        ex.chunk_pages = real_chunk
+    st = out.stats()
+    assert st["godkanda"] == 3 and st["sammanslagna"] == 1 and st["nekade"] == 1
+    p1 = out.promises[0]
+    assert len(p1.quotes) == 2 and "P2" in p1.related
+    assert "P2" in out.promises[2].related and st["uppdelade"] == 2
+    assert "P1 [s." in prov.calls[1]["user"]           # andra biten ser redan hittade löften
 
 
 def test_mandate_text():

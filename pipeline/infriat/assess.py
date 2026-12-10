@@ -54,7 +54,7 @@ def assess_promise(provider: Provider, promise: dict, periods: list[GovPeriod], 
                             include_motions=(strongest == "opposition")) if use_riksdagen else []
     user = prompts.ASSESS_USER.format(
         party_name=promise["party_name"], party_abbr=promise["party_abbr"], year=year, text=promise["text"],
-        page=promise.get("page") or "?", quote=promise["quote"], term_start=term_start, term_end=term_end,
+        page=promise.get("page") or "?", quote=promise["quote"], specificity=promise.get("specificity") or "?", term_start=term_start, term_end=term_end,
         mandate=mandate, as_of=as_of, riksdagen=riksdagen.format_docs(docs))
     try:
         res = provider.generate(system=prompts.ASSESS_SYSTEM, user=user, schema=json_schema(Assessment), search=search)

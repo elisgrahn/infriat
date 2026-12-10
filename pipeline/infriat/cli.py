@@ -13,6 +13,7 @@ import argparse
 import csv
 import json
 import random
+import uuid
 import sys
 from collections import Counter, defaultdict
 from datetime import date, datetime, timezone
@@ -86,37 +87,53 @@ def cmd_extract(a) -> None:
         pages = read_pages(pdf)
         res = extract_manifest(provider, pages, party_name=p["name"], party_abbr=abbr, year=a.year, max_words=a.chunk_words)
         total.add(res.usage)
-        st = res.rejection_stats()
+        st = res.stats()
         all_stats[abbr] = st
-        print(f"  {st['godkanda']} godkända, {st['dubbletter']} dubbletter, {st['nekade']} nekade citat "
-              f"(nära ordagrant {st['nara']}, omformulerade {st['omformulerat']}, troligen påhittade {st['paahittat']})")
+        print(f"  {st['godkanda']} löften ({st['flera_citat']} med flera citat, {st['sammanslagna']} upprepningar sammanslagna, "
+              f"{st['uppdelade']} från uppdelade meningar, {st['lankar']} länkar)")
+        print(f"  nekade citat: {st['nekade']} (nära {st['nara']}, omformulerade {st['omformulerat']}, påhittade {st['paahittat']})")
+        print(f"  typer: {st['typer']}  specificitet: {st['specificitet']}")
+        ids = {fp.pid: str(uuid.uuid4()) for fp in res.promises}
         rows = [{
-            "text": v.promise.text, "quote": v.promise.quote, "page": v.page, "quote_verified": True,
-            "category": v.promise.category, "specificity": v.promise.specificity,
-            "is_status_quo": v.promise.is_status_quo, "is_red_line": v.promise.is_red_line,
-        } for v in res.promises]
+            "id": ids[fp.pid], "text": fp.promise.text, "quote": fp.quotes[0].quote, "page": fp.page,
+            "quote_verified": True, "category": fp.promise.category, "kind": fp.promise.kind,
+            "specificity": fp.promise.specificity, "is_status_quo": fp.promise.kind == "status_quo",
+            "is_red_line": fp.promise.is_red_line,
+        } for fp in res.promises]
+        quote_rows = [{"promise_id": ids[fp.pid], "quote": q.quote, "page": q.page, "is_primary": i == 0}
+                      for fp in res.promises for i, q in enumerate(fp.quotes)]
+        firsts = {fp.pid: fp.quotes[0].quote for fp in res.promises}
+        link_rows = []
+        for fp in res.promises:
+            for other in fp.related:
+                if fp.pid < other:
+                    rel = "delar_citat" if firsts[fp.pid] == firsts[other] else "relaterat"
+                    link_rows.append({"a": ids[fp.pid], "b": ids[other], "relation": rel})
         if out_dir:
             out_dir.mkdir(parents=True, exist_ok=True)
             (out_dir / f"{a.year}-{abbr.lower()}.json").write_text(json.dumps({
-                "party": abbr, "provider": provider.spec, "prompt_version": prompts.EXTRACT_VERSION,
-                "promises": rows,
-                "stats": st,
-                "rejected": [{"text": v.promise.text, "quote": v.promise.quote, "page_hint": v.promise.page,
-                              "best_page": v.page, "score": round(v.score, 1), "best_snippet": v.snippet} for v in res.rejected],
+                "party": abbr, "provider": provider.spec, "prompt_version": prompts.EXTRACT_VERSION, "stats": st,
+                "promises": [{**r, "quotes": [q for q in quote_rows if q["promise_id"] == r["id"]]} for r in rows],
+                "links": link_rows,
+                "rejected": [{"text": r.promise.text, "quote": r.promise.quote, "page_hint": r.promise.page,
+                              "best_page": r.page, "score": round(r.score, 1), "best_snippet": r.snippet} for r in res.rejected],
                 "errors": res.errors}, ensure_ascii=False, indent=2))
         if db:
             for r in rows:
                 r.update({"manifest_id": manifests[p["id"]], "party_id": p["id"], "election_year": a.year,
                           "extract_run_id": run_id, "published": not a.eval})
             db.insert("promises", rows, returning=False)
+            db.insert("promise_quotes", quote_rows, returning=False)
+            db.insert("promise_links", link_rows, returning=False)
             db.insert("rejected_quotes", [{
-                "run_id": run_id, "manifest_id": manifests[p["id"]], "text": v.promise.text, "quote": v.promise.quote,
-                "page_hint": v.promise.page, "best_page": v.page, "score": round(v.score, 1), "best_snippet": v.snippet,
-            } for v in res.rejected], returning=False)
-    tot = {k: sum(s[k] for s in all_stats.values()) for k in next(iter(all_stats.values()), {})}
+                "run_id": run_id, "manifest_id": manifests[p["id"]], "text": r.promise.text, "quote": r.promise.quote,
+                "page_hint": r.promise.page, "best_page": r.page, "score": round(r.score, 1), "best_snippet": r.snippet,
+            } for r in res.rejected], returning=False)
+    keys = ["foreslagna", "godkanda", "sammanslagna", "uppdelade", "lankar", "nekade", "nara", "omformulerat", "paahittat"]
+    tot = {k: sum(s[k] for s in all_stats.values()) for k in keys} if all_stats else {}
     if tot:
-        print(f"TOTALT: {tot['godkanda']} godkända av {tot['foreslagna']} föreslagna. Nekade citat: {tot['nekade']} "
-              f"(nära {tot['nara']} = kontrollen ev. för hård, omformulerade {tot['omformulerat']}, påhittade {tot['paahittat']})")
+        print(f"TOTALT: {tot['godkanda']} löften av {tot['foreslagna']} förslag; {tot['sammanslagna']} upprepningar sammanslagna; "
+              f"nekade citat {tot['nekade']} (nära {tot['nara']}, omformulerade {tot['omformulerat']}, påhittade {tot['paahittat']})")
     print_usage(provider, total)
     if db:
         finish_run(db, run_id, provider, total)
@@ -135,7 +152,7 @@ def cmd_eval_extract(a) -> None:
             pages = read_pages(manifest_path(a.year, abbr))
             res = extract_manifest(provider, pages, party_name=parties[abbr]["name"], party_abbr=abbr, year=a.year,
                                    log=lambda *_: None)
-            found += [v.promise.text for v in res.promises]
+            found += [fp.promise.text for fp in res.promises]
             usage.add(res.usage)
             rates.append(res.verification_rate)
         results[spec] = (found, usage, sum(rates) / len(rates), provider)
@@ -153,9 +170,9 @@ def cmd_eval_extract(a) -> None:
 
 # ---------------------------------------------------------------- assess
 def load_promises(db: DB, year: int, where: str, limit: int | None, ids: list[str] | None = None) -> list[dict]:
-    q = f"select=id,text,quote,page,election_year,party_id,assessments(id,is_current,assessed_at)&election_year=eq.{year}&published=eq.true"
+    q = f"select=id,text,quote,page,specificity,election_year,party_id,assessments(id,is_current,assessed_at)&election_year=eq.{year}&published=eq.true"
     if ids:
-        q = "select=id,text,quote,page,election_year,party_id,assessments(id,is_current,assessed_at)&id=in.(" + ",".join(ids) + ")"
+        q = "select=id,text,quote,page,specificity,election_year,party_id,assessments(id,is_current,assessed_at)&id=in.(" + ",".join(ids) + ")"
     rows = db.select("promises", q)
     if where == "pending":
         rows = [r for r in rows if not any(x["is_current"] for x in r["assessments"])]
@@ -275,12 +292,12 @@ def cmd_label_sheet(a) -> None:
         for r, cur in picked[: a.n]:
             w.writerow([r["id"], parties[r["party_id"]], r["text"], r["quote"], cur["status"], cur["explanation"], "", ""])
     print(f"Skrev {min(a.n, len(picked))} rader till {a.out}. Fyll i kolumnen ditt_status "
-          "(infriat, delvis-infriat, pagaende, ej-infriat, brutet).")
+          "(infriat, delvis-infriat, pagaende, ej-infriat, brutet, ej-verifierbar).")
 
 
 def cmd_label_import(a) -> None:
     db = DB()
-    valid = {"infriat", "delvis-infriat", "pagaende", "ej-infriat", "brutet"}
+    valid = {"infriat", "delvis-infriat", "pagaende", "ej-infriat", "brutet", "ej-verifierbar"}
     rows = []
     with open(a.file, encoding="utf-8") as f:
         for r in csv.DictReader(f):

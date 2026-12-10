@@ -7,20 +7,25 @@ from pydantic import BaseModel, Field
 
 Category = Literal[
     "valfard", "halsa", "utbildning", "arbetsmarknad", "migration", "rattssakerhet",
-    "forsvar", "klimat-miljo", "bostad", "demokrati", "ekonomi", "ovrigt",
+    "forsvar", "klimat-miljo", "bostad", "demokrati", "ekonomi", "utrikes-eu", "infrastruktur-landsbygd",
+    "kultur-fritid", "ovrigt",
 ]
-Status = Literal["infriat", "delvis-infriat", "pagaende", "ej-infriat", "brutet"]
+Kind = Literal["atgard", "utfall", "riktning", "status_quo"]
+Status = Literal["infriat", "delvis-infriat", "pagaende", "ej-infriat", "brutet", "ej-verifierbar"]
 Confidence = Literal["lag", "medel", "hog"]
 
 
 class ExtractedPromise(BaseModel):
-    text: str = Field(description="Löftet i en kort mening som börjar med ett verb i infinitiv, t.ex. 'Sänka skatten på ...'.")
-    quote: str = Field(description="Ordagrant och sammanhängande citat ur manifestet som löftet bygger på (5–60 ord). Ändra inget.")
-    page: int = Field(description="Sidnumret enligt [[SIDA n]]-markeringen där citatet står.")
+    ref: str = Field(description="Eget id för ett NYTT löfte i denna del: n1, n2, ...")
+    same_as: str | None = Field(None, description="Id (P…) för ett redan hittat löfte om detta är samma åtagande igen. Annars null.")
+    text: str = Field(description="Ett enda åtagande, kort, börjar med verb i infinitiv.")
+    quote: str = Field(description="Ordagrant sammanhängande citat ur manifestet (5–60 ord).")
+    page: int = Field(description="Sidan enligt närmaste föregående [[SIDA n]].")
     category: Category
-    specificity: int = Field(ge=1, le=5, description="Hur mätbart löftet är, enligt skalan i instruktionen.")
-    is_status_quo: bool = Field(description="True om löftet går ut på att behålla något som redan gäller.")
-    is_red_line: bool = Field(description="True om partiet uttryckligen gör frågan till ett ovillkorligt krav eller en röd linje.")
+    kind: Kind
+    specificity: int = Field(ge=1, le=5)
+    is_red_line: bool
+    related_to: list[str] = Field(default_factory=list, description="Id (P… eller n…) för nära sammanhängande löften.")
 
 
 class ExtractionResult(BaseModel):
