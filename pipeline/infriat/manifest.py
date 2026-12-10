@@ -33,11 +33,27 @@ def read_pages(pdf: Path) -> list[str]:
     if ocr.exists():
         raw = ocr.read_text(encoding="utf-8").split("\f")
     else:
-        out = subprocess.run(["pdftotext", "-raw", "-enc", "UTF-8", str(pdf), "-"], check=True, capture_output=True).stdout
-        raw = out.decode("utf-8", errors="replace").split("\f")
-        if raw and not raw[-1].strip():
-            raw = raw[:-1]
+        raw = [pick_page(r, d) for r, d in zip(_pdftotext(pdf, raw=True), _pdftotext(pdf, raw=False))]
     return [clean(p) for p in strip_running_lines(raw)]
+
+
+def _pdftotext(pdf: Path, raw: bool) -> list[str]:
+    args = ["pdftotext", "-enc", "UTF-8"] + (["-raw"] if raw else []) + [str(pdf), "-"]
+    pages = subprocess.run(args, check=True, capture_output=True).stdout.decode("utf-8", errors="replace").split("\f")
+    return pages[:-1] if pages and not pages[-1].strip() else pages
+
+
+def glued_ratio(text: str) -> float:
+    """Andel ord som ser ihopklistrade ut (saknade mellanslag)."""
+    words = text.split()
+    return sum(1 for w in words if len(w) > 22) / len(words) if words else 0.0
+
+
+def pick_page(raw: str, default: str) -> str:
+    """Föredra -raw (rätt spaltordning), men inte om det har tappat mellanslag."""
+    if glued_ratio(raw) > glued_ratio(default) + 0.01 or len(raw.split()) < 0.8 * len(default.split()):
+        return default
+    return raw
 
 
 PAGE_NO = re.compile(r"^\s*\d{1,3}\s*$|^\s*\d{1,3}\s+\|\s+.{0,90}$|^.{0,90}\s+\|\s+\d{1,3}\s*$|^\s*\d{1,3}\s*\(\d{1,3}\)\s*$")
