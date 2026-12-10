@@ -136,8 +136,7 @@ class Provider:
 
 
 class GeminiProvider(Provider):
-    """Google Gemini via REST. Gemini 3 klarar JSON-schema tillsammans med Google Search;
-    för 2.x ber vi om JSON i prompten när sökning används."""
+    """Google Gemini via REST. Vid sökning ber vi om JSON i prompten i stället för i konfigurationen."""
     name = "gemini"
 
     def __init__(self, model: str):
@@ -148,7 +147,9 @@ class GeminiProvider(Provider):
 
     def generate(self, *, system, user, schema, search=False):
         url = f"https://generativelanguage.googleapis.com/v1beta/models/{self.model}:generateContent"
-        schema_in_config = not (search and self.model.startswith("gemini-2"))
+        # Med JSON-schema i konfigurationen valde Gemini 3 att inte söka alls (probe 2026-12-10),
+        # så vid sökning begärs JSON i prompten i stället.
+        schema_in_config = not search
         prompt = user if schema_in_config else (
             user + "\n\nSvara ENDAST med JSON enligt detta schema:\n" + json.dumps(schema, ensure_ascii=False))
         body: dict = {

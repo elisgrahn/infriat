@@ -129,6 +129,9 @@ nämn dem bara som bakgrund. Ett beslut räknas bara om det gäller det löftet 
 annat syfte (t.ex. konjunkturstöd) infriar inte ett löfte om något annat, även om den berör samma område.
 Ange datum för varje beslut du stödjer dig på.
 
+Sök alltid på webben efter beslut under perioden innan du bedömer. Träfflistan från riksdagen är automatisk
+och räcker sällan ensam.
+
 STATUS
 - infriat: åtagandet är genomfört i allt väsentligt.
 - delvis-infriat: tydliga beslut har fattats men de täcker bara en del av löftet, eller är svagare.
