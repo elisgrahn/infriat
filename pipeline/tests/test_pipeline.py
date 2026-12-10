@@ -273,3 +273,15 @@ def test_gemini_two_step_search(monkeypatch):
     assert res.data == {"status": "infriat"} and len(calls) == 2 and "tools" not in calls[1]
     assert res.citations[0]["url"] == "https://riksdagen.se/a"
     assert res.usage.search_requests == 1 and res.usage.input_tokens == 80
+
+
+def test_pick_balanced_includes_forced():
+    from collections import Counter
+
+    from infriat.labels import pick_balanced
+    rows = [{"id": f"{p}{i}", "party": p, "kind": ["atgard", "utfall", "riktning"][i % 3]}
+            for p in ["S", "M", "SD", "C", "V", "KD", "MP", "L"] for i in range(30)]
+    s = pick_balanced(rows, 40, seed=1, include=["KD7", "L3"])
+    ids = {r["id"] for r in s}
+    assert len(s) == 40 and {"KD7", "L3"} <= ids
+    assert set(Counter(r["party"] for r in s).values()) == {5}

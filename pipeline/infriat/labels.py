@@ -104,3 +104,27 @@ def read_labels(path: str | Path, as_of: str) -> tuple[list[dict], list[str]]:
             note = (r.get("kommentar") or "").strip() or None
             labels.append({"promise_id": r["promise_id"].strip(), "status": st, "as_of": as_of, "note": note})
     return labels, warnings
+
+
+def pick_balanced(rows: list[dict], n: int = 40, seed: int = 2026, include: list[str] | None = None) -> list[dict]:
+    """Urval utan v1-status (t.ex. ur en v2-extraktion): lika många per parti, och inom partiet
+    varvat över löftestyp (kind). Löften i `include` kommer alltid med och räknas av från
+    sitt partis kvot."""
+    rng = random.Random(seed)
+    rows = sorted(rows, key=lambda r: r["id"])
+    wanted = set(include or [])
+    forced = [r for r in rows if r["id"] in wanted]
+    by_party = defaultdict(list)
+    for r in rows:
+        if r["id"] not in wanted:
+            by_party[r["party"]].append(r)
+    buckets = {p: _round_robin(items, "kind", rng) for p, items in sorted(by_party.items())}
+    quota = n // max(len(buckets), 1)
+    picked = list(forced)
+    for p in sorted(buckets):
+        k = max(quota - sum(r["party"] == p for r in forced), 0)
+        picked += buckets[p][:k]
+        buckets[p] = buckets[p][k:]
+    picked += _take_balanced(buckets, n - len(picked))
+    rng.shuffle(picked)
+    return picked

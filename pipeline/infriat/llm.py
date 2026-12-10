@@ -106,6 +106,17 @@ def shape(obj, depth: int = 0):
     return type(obj).__name__
 
 
+def resolve_redirect(url: str) -> str:
+    """Geminis sökträffar pekar på en tillfällig omdirigering via Google; spara den riktiga adressen."""
+    if "grounding-api-redirect" not in url:
+        return url
+    try:
+        r = httpx.head(url, follow_redirects=False, timeout=15)
+        return r.headers.get("location") or url
+    except httpx.HTTPError:
+        return url
+
+
 def _post(url: str, *, headers: dict, body: dict, retries: int = 4, timeout: float = 300) -> dict:
     delay = 5.0
     for attempt in range(retries + 1):
@@ -158,7 +169,7 @@ class GeminiProvider(Provider):
         research = self._call(None, self.RESEARCH + "\n\n" + user, None, search=True)
         final = self._call(system, user + "\n\nRESEARCH (från webbsökning):\n" + research.raw_text +
                            "\n\nGör nu bedömningen utifrån researchen och svara enligt schemat.", schema)
-        final.citations = research.citations + final.citations
+        final.citations = [{**c, "url": resolve_redirect(c["url"])} for c in research.citations] + final.citations
         final.usage.add(research.usage)
         return final
 

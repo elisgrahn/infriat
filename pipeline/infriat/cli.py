@@ -294,7 +294,19 @@ def sample_rows(db: DB) -> list[dict]:
 def cmd_compare_assess(a) -> None:
     """Låt flera modeller bedöma samma löften och jämför dem med varandra (inget facit behövs)."""
     db = DB()
-    ids = a.ids.split(",") if a.ids else [r["id"] for r in labels.pick_sample(sample_rows(db), a.n, a.seed)]
+    include = a.include.split(",") if a.include else []
+    if a.ids:
+        ids = a.ids.split(",")
+    elif a.run:
+        parties = {p["id"]: p["abbreviation"] for p in db.select("parties")}
+        pool = [{"id": r["id"], "party": parties[r["party_id"]], "kind": r["kind"] or ""} for r in
+                db.select("promises", f"select=id,party_id,kind&extract_run_id=eq.{a.run}&is_umbrella=eq.false")]
+        extra = [r for r in db.select("promises", "select=id,party_id,kind&id=in.(" + ",".join(include) + ")")
+                 if r["id"] not in {x["id"] for x in pool}] if include else []
+        pool += [{"id": r["id"], "party": parties[r["party_id"]], "kind": r["kind"] or ""} for r in extra]
+        ids = [r["id"] for r in labels.pick_balanced(pool, a.n, a.seed, include)]
+    else:
+        ids = [r["id"] for r in labels.pick_sample(sample_rows(db), a.n, a.seed)]
     rows = load_promises(db, 2022, "all", None, ids=ids)
     rows.sort(key=lambda r: ids.index(r["id"]))
     rows = rows[: a.limit] if a.limit else rows
@@ -459,6 +471,8 @@ def main(argv: list[str] | None = None) -> None:
     ca.add_argument("--n", type=int, default=40, help="antal löften i urvalet (samma urval som label-sheet)")
     ca.add_argument("--seed", type=int, default=2026)
     ca.add_argument("--ids", help="kommaseparerade löftes-id i stället för urvalet")
+    ca.add_argument("--run", help="välj ur en extraktionskörning (jämnt per parti och löftestyp)")
+    ca.add_argument("--include", help="löftes-id som alltid ska med i urvalet")
     ca.add_argument("--limit", type=int, help="bara de första N i urvalet (provkörning)")
     ca.add_argument("--as-of", default="2026-09-13")
     ca.add_argument("--no-search", action="store_true")
