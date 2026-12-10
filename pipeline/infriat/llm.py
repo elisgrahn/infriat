@@ -136,7 +136,7 @@ class Provider:
 
 
 class GeminiProvider(Provider):
-    """Google Gemini via REST. Vid sökning ber vi om JSON i prompten i stället för i konfigurationen."""
+    """Google Gemini via REST. Vid sökning två anrop: research med sökning, sedan JSON-svar."""
     name = "gemini"
 
     def __init__(self, model: str):
@@ -145,22 +145,33 @@ class GeminiProvider(Provider):
         if not self.key:
             raise LLMError("GEMINI_API_KEY saknas")
 
+    RESEARCH = ("Gör först research: sök på webben efter beslut, propositioner, betänkanden, budgetbeslut och "
+                "regeringsuppdrag som rör löftet. Svara med en saklig sammanställning i punktform med datum, "
+                "beteckningar och källans URL för varje uppgift. Ingen JSON ännu och ingen slutlig bedömning.")
+
     def generate(self, *, system, user, schema, search=False):
+        if not search:
+            return self._call(system, user, schema)
+        # Med sök och JSON-svar i samma anrop valde Gemini att inte söka alls (probe 2026-12-10).
+        # Därför två steg: research med sökning i fritext, sedan strukturering utan sökning.
+        research = self._call(system, user + "\n\n" + self.RESEARCH, None, search=True)
+        final = self._call(system, user + "\n\nRESEARCH (från webbsökning):\n" + research.raw_text +
+                           "\n\nGör nu bedömningen utifrån researchen och svara enligt schemat.", schema)
+        final.citations = research.citations + final.citations
+        final.usage.add(research.usage)
+        return final
+
+    def _call(self, system: str, user: str, schema: dict | None, search: bool = False) -> LLMResult:
         url = f"https://generativelanguage.googleapis.com/v1beta/models/{self.model}:generateContent"
-        # Med JSON-schema i konfigurationen valde Gemini 3 att inte söka alls (probe 2026-12-10),
-        # så vid sökning begärs JSON i prompten i stället.
-        schema_in_config = not search
-        prompt = user if schema_in_config else (
-            user + "\n\nSvara ENDAST med JSON enligt detta schema:\n" + json.dumps(schema, ensure_ascii=False))
         body: dict = {
             "systemInstruction": {"parts": [{"text": system}]},
-            "contents": [{"role": "user", "parts": [{"text": prompt}]}],
+            "contents": [{"role": "user", "parts": [{"text": user}]}],
             "generationConfig": {"temperature": 0.2},
         }
         if search:
-            body["tools"] = [{"googleSearch": {}}]
+            body["tools"] = [{"google_search": {}}]
         headers = {"x-goog-api-key": self.key, "Content-Type": "application/json"}
-        if schema_in_config:
+        if schema is not None:
             # Två varianter av fältnamn finns i API:et; prova den nya först.
             variants = [
                 {"responseFormat": {"text": {"mimeType": "application/json", "schema": schema}}},
@@ -193,7 +204,7 @@ class GeminiProvider(Provider):
         # Sökträffarna som modellen läser räknas som indata (toolUsePromptTokenCount).
         usage = Usage(um.get("promptTokenCount", 0) + um.get("toolUsePromptTokenCount", 0),
                       um.get("candidatesTokenCount", 0) + um.get("thoughtsTokenCount", 0), n_search)
-        return LLMResult(parse_json(text), cits, usage, text)
+        return LLMResult(parse_json(text) if schema is not None else {}, cits, usage, text)
 
 
 class DeepSeekProvider(Provider):

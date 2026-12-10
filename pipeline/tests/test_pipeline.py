@@ -250,3 +250,26 @@ def test_find_key_and_shape():
                            "groundingMetadata": {"webSearchQueries": ["a", "b"]}}]}
     assert find_key(raw, "webSearchQueries") == ["a", "b"]
     assert "hemligt" not in str(shape(raw))
+
+
+def test_gemini_two_step_search(monkeypatch):
+    from infriat import llm
+    monkeypatch.setenv("GEMINI_API_KEY", "x")
+    calls = []
+
+    def fake_post(url, *, headers, body, **kw):
+        calls.append(body)
+        if "tools" in body:
+            return {"candidates": [{"content": {"parts": [{"text": "- 2025-05-12: rotavdraget höjt"}]},
+                                    "groundingMetadata": {"webSearchQueries": ["rot"], "groundingChunks": [
+                                        {"web": {"uri": "https://riksdagen.se/a", "title": "A"}}]}}],
+                    "usageMetadata": {"promptTokenCount": 10, "toolUsePromptTokenCount": 50, "candidatesTokenCount": 5}}
+        assert "rotavdraget höjt" in body["contents"][0]["parts"][0]["text"]
+        return {"candidates": [{"content": {"parts": [{"text": '{"status": "infriat"}'}]}}],
+                "usageMetadata": {"promptTokenCount": 20, "candidatesTokenCount": 5}}
+
+    monkeypatch.setattr(llm, "_post", fake_post)
+    res = llm.GeminiProvider("gemini-3.1-flash-lite").generate(system="s", user="u", schema={"type": "object"}, search=True)
+    assert res.data == {"status": "infriat"} and len(calls) == 2 and "tools" not in calls[1]
+    assert res.citations[0]["url"] == "https://riksdagen.se/a"
+    assert res.usage.search_requests == 1 and res.usage.input_tokens == 80
