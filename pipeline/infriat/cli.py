@@ -302,7 +302,7 @@ def main(argv: list[str] | None = None) -> None:
     e.add_argument("--write", action="store_true", help="spara i Supabase")
     e.add_argument("--eval", action="store_true", help="markera körningen som utvärdering (publiceras inte)")
     e.add_argument("--out", help="mapp för JSON-resultat")
-    e.add_argument("--chunk-words", type=int, default=3500)
+    e.add_argument("--chunk-words", type=int, default=1200)
     e.set_defaults(fn=cmd_extract)
 
     ee = sub.add_parser("eval-extract")

@@ -47,7 +47,7 @@ class ExtractionOutput:
 
 
 def extract_manifest(provider: Provider, pages: list[str], *, party_name: str, party_abbr: str,
-                     year: int, max_words: int = 3500, log=print) -> ExtractionOutput:
+                     year: int, max_words: int = 1200, log=print) -> ExtractionOutput:
     out = ExtractionOutput()
     schema = json_schema(ExtractionResult)
     chunks = chunk_pages(pages, max_words=max_words)
