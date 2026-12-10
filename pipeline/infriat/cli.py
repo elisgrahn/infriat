@@ -355,6 +355,30 @@ def compare_report(rows: list[dict], results: dict, costs: dict) -> str:
     return "\n".join(L)
 
 
+def cmd_probe(a) -> None:
+    """Bedöm ett enda löfte och visa vad leverantören faktiskt svarade: sökningar, källor och
+    svarets struktur (utan innehåll). För att felsöka t.ex. om Gemini verkligen söker."""
+    from .llm import find_key, shape
+    db = DB()
+    rows = load_promises(db, 2022, "all", None, ids=[a.id])
+    parties = {p["id"]: p for p in db.select("parties")}
+    p = parties[rows[0]["party_id"]]
+    provider = get_provider(a.provider)
+    out = assess_promise(provider, {**rows[0], "party_abbr": p["abbreviation"], "party_name": p["name"]},
+                         periods(db), as_of=date.fromisoformat(a.as_of), search=True)
+    if out.result:
+        print("användning:", out.result.usage)
+        print("leverantörens källor:", [c["url"] for c in out.result.citations])
+    if out.assessment:
+        print("status:", out.assessment.status, "| modellens källor:", [s.url for s in out.assessment.sources])
+    else:
+        print("fel:", out.error)
+    raw = provider.last_raw
+    if raw is not None:
+        print("sökfrågor:", find_key(raw, "webSearchQueries"))
+        print("svarets struktur:", json.dumps(shape({k: v for k, v in raw.items()}), ensure_ascii=False))
+
+
 def cmd_label_sheet(a) -> None:
     """Urval av 2022 års löften att handbedöma (se labels.pick_sample)."""
     sample = labels.pick_sample(sample_rows(DB()), a.n, a.seed)
@@ -420,6 +444,12 @@ def main(argv: list[str] | None = None) -> None:
     ca.add_argument("--no-search", action="store_true")
     ca.add_argument("--out")
     ca.set_defaults(fn=cmd_compare_assess)
+
+    pr = sub.add_parser("probe", help="ett löfte, en leverantör: visa sökningar och svarets struktur")
+    pr.add_argument("--provider", required=True)
+    pr.add_argument("--id", required=True)
+    pr.add_argument("--as-of", default="2026-09-13")
+    pr.set_defaults(fn=cmd_probe)
 
     vq = sub.add_parser("verify-quotes")
     vq.add_argument("--year", type=int, required=True)

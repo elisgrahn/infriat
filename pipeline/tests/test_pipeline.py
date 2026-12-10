@@ -242,3 +242,11 @@ def test_compare_report_with_fake(monkeypatch):
            "deepseek:d": {"1": A("infriat", "prop. 2023/24:999"), "2": A("delvis-infriat")}}
     rep = cli.compare_report(rows, res, {"gemini:g": 0.01, "deepseek:d": None})
     assert "alla eniga om 1" in rep and "2023/24:999" in rep and "Fler poliser" in rep
+
+
+def test_find_key_and_shape():
+    from infriat.llm import find_key, shape
+    raw = {"candidates": [{"content": {"parts": [{"text": "hemligt"}]},
+                           "groundingMetadata": {"webSearchQueries": ["a", "b"]}}]}
+    assert find_key(raw, "webSearchQueries") == ["a", "b"]
+    assert "hemligt" not in str(shape(raw))

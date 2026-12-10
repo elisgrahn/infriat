@@ -81,6 +81,31 @@ def parse_json(text: str) -> dict:
         return json.loads(text[start:end + 1])
 
 
+def find_key(obj, key: str):
+    """Första värdet för `key` var som helst i ett JSON-svar (fält flyttas mellan API-versioner)."""
+    if isinstance(obj, dict):
+        if key in obj:
+            return obj[key]
+        obj = list(obj.values())
+    if isinstance(obj, list):
+        for v in obj:
+            found = find_key(v, key)
+            if found is not None:
+                return found
+    return None
+
+
+def shape(obj, depth: int = 0):
+    """Svarets struktur utan innehåll, för felsökning: nycklar och typer, aldrig text."""
+    if depth > 6:
+        return "…"
+    if isinstance(obj, dict):
+        return {k: shape(v, depth + 1) for k, v in obj.items()}
+    if isinstance(obj, list):
+        return [shape(obj[0], depth + 1), f"×{len(obj)}"] if obj else []
+    return type(obj).__name__
+
+
 def _post(url: str, *, headers: dict, body: dict, retries: int = 4, timeout: float = 300) -> dict:
     delay = 5.0
     for attempt in range(retries + 1):
@@ -100,6 +125,7 @@ class Provider:
 
     def __init__(self, model: str):
         self.model = model
+        self.last_raw: dict | None = None
 
     def generate(self, *, system: str, user: str, schema: dict, search: bool = False) -> LLMResult:
         raise NotImplementedError
@@ -153,13 +179,19 @@ class GeminiProvider(Provider):
         else:
             data = _post(url, headers=headers, body=body)
 
+        self.last_raw = data
         cand = (data.get("candidates") or [{}])[0]
         text = "".join(p.get("text", "") for p in cand.get("content", {}).get("parts", []) if not p.get("thought"))
-        meta = cand.get("groundingMetadata") or {}
-        cits = [{"url": c["web"]["uri"], "title": c["web"].get("title")} for c in meta.get("groundingChunks", []) if c.get("web")]
+        meta = cand.get("groundingMetadata") or find_key(data, "groundingMetadata") or {}
+        chunks = meta.get("groundingChunks") or []
+        cits = [{"url": c["web"]["uri"], "title": c["web"].get("title")} for c in chunks if c.get("web")]
         um = data.get("usageMetadata", {})
-        usage = Usage(um.get("promptTokenCount", 0), um.get("candidatesTokenCount", 0) + um.get("thoughtsTokenCount", 0),
-                      len(meta.get("webSearchQueries", [])))
+        queries = meta.get("webSearchQueries") or []
+        # Räkna minst en sökning om svaret är förankrat i sökträffar men inte listar frågorna.
+        n_search = len(queries) or (1 if chunks or meta.get("searchEntryPoint") else 0)
+        # Sökträffarna som modellen läser räknas som indata (toolUsePromptTokenCount).
+        usage = Usage(um.get("promptTokenCount", 0) + um.get("toolUsePromptTokenCount", 0),
+                      um.get("candidatesTokenCount", 0) + um.get("thoughtsTokenCount", 0), n_search)
         return LLMResult(parse_json(text), cits, usage, text)
 
 
