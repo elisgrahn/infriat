@@ -43,6 +43,20 @@ def bucket(score: float) -> str:
     return "paahittat"         # hittas inte: troligen hallucinerat
 
 
+ELLIPSIS = re.compile(r"\s*(?:\[\s*(?:\.\.\.|…)\s*\]|\(\s*(?:\.\.\.|…)\s*\))\s*")
+
+
+def split_parts(quote: str) -> list[str]:
+    """Dela ett citat som modellen satt ihop med [...] i sina delar."""
+    return [p.strip() for p in ELLIPSIS.split(quote) if len(normalize(p)) >= 12]
+
+
+def locate_parts(quote: str, pages: list[str], hint: int | None = None) -> list[tuple[str, Match]]:
+    """Kontrollera varje del för sig. Ett citat utan [...] ger en enda del."""
+    parts = split_parts(quote) if ELLIPSIS.search(quote) else [quote]
+    return [(p, locate(p, pages, hint)) for p in (parts or [quote])]
+
+
 def locate(quote: str, pages: list[str], hint: int | None = None) -> Match:
     """Hitta citatet. Sidan som modellen angav (hint) och grannsidorna provas först."""
     q = normalize(quote)

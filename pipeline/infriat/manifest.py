@@ -28,12 +28,45 @@ def read_pages(pdf: Path) -> list[str]:
     separerade med form feed), framtagen med tesseract -l swe. Den används i så fall."""
     ocr = pdf.with_suffix(".ocr.txt")
     if ocr.exists():
-        return [clean(p) for p in ocr.read_text(encoding="utf-8").split("\f")]
-    out = subprocess.run(["pdftotext", "-enc", "UTF-8", str(pdf), "-"], check=True, capture_output=True).stdout
-    pages = out.decode("utf-8", errors="replace").split("\f")
-    if pages and not pages[-1].strip():
-        pages = pages[:-1]
-    return [clean(p) for p in pages]
+        raw = ocr.read_text(encoding="utf-8").split("\f")
+    else:
+        out = subprocess.run(["pdftotext", "-enc", "UTF-8", str(pdf), "-"], check=True, capture_output=True).stdout
+        raw = out.decode("utf-8", errors="replace").split("\f")
+        if raw and not raw[-1].strip():
+            raw = raw[:-1]
+    return [clean(p) for p in strip_running_lines(raw)]
+
+
+PAGE_NO = re.compile(r"^\s*\d{1,3}\s*$|^\s*\d{1,3}\s+\|\s+.{0,90}$|^.{0,90}\s+\|\s+\d{1,3}\s*$|^\s*\d{1,3}\s*\(\d{1,3}\)\s*$")
+
+
+def strip_running_lines(pages: list[str]) -> list[str]:
+    """Ta bort sidnummer, sidfötter som "42 | Kapitelnamn" och sidhuvuden som upprepas på många sidor.
+    Annars hamnar de mitt i meningar som går över en sidbrytning och citatkontrollen missar dem.
+    Återkommande rader tas bara bort när de står bland de tre första eller sista raderna på sidan,
+    så att återkommande listinledningar ("Sverige vinner på att", "Moderaterna vill:") blir kvar."""
+    from collections import Counter
+
+    def norm(line: str) -> str:
+        return re.sub(r"\d+", "#", line.strip().lower())
+
+    def edges(page: str) -> list[int]:
+        idx = [i for i, l in enumerate(page.splitlines()) if l.strip()]
+        return idx[:3] + idx[-3:]
+
+    counts: Counter = Counter()
+    for p in pages:
+        lines = p.splitlines()
+        counts.update({norm(lines[i]) for i in edges(p)})
+    frequent = {n for n, c in counts.items() if len(pages) >= 6 and c >= max(3, 0.2 * len(pages))
+                and 10 <= len(n) < 90 and re.search(r"[a-zåäö]{3}", n) and not n.endswith(":")}
+    out = []
+    for p in pages:
+        lines = p.splitlines()
+        edge = set(edges(p))
+        out.append("\n".join(l for i, l in enumerate(lines)
+                              if not PAGE_NO.match(l) and not (i in edge and norm(l) in frequent)))
+    return out
 
 
 def clean(text: str) -> str:

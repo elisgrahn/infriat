@@ -7,8 +7,8 @@ genomföra en viss handling eller uppnå ett visst utfall, och där det går att
 objektivt om det har infriats.
 """
 
-EXTRACT_VERSION = "extract-v3.0"
-ASSESS_VERSION = "assess-v3.0"
+EXTRACT_VERSION = "extract-v4.0"
+ASSESS_VERSION = "assess-v4.0"
 
 EXTRACT_SYSTEM = """Du kodar vallöften i ett svenskt partis valmanifest. Målet är en komplett och dubblettfri
 lista över partiets åtaganden, där varje post senare ska kunna följas upp.
@@ -35,12 +35,30 @@ ETT ÅTAGANDE PER POST
 Dela upp meningar som innehåller flera åtgärder som kan infrias var för sig.
 "Bromsa höjningarna av elnätsavgifterna, pausa effektavgifterna och sänk elskatten" blir TRE poster
 med samma citat. Länka dem till varandra med `related_to`.
-Dela inte upp en åtgärd och dess motivering eller detaljer.
+Dela inte upp en åtgärd och dess motivering eller detaljer. Lägg inte till något i `text` som inte
+står i citatet eller framgår direkt av meningen runt det.
+
+VILLKOR
+Skriv i `conditions` förbehåll, avgränsningar och tidsgränser som texten uttryckligen anger, t.ex.
+"införs över tid, bör omfatta hela EU", "under nästa mandatperiod", "för de tio första anställda".
+De avgör senare om löftet räknas som helt eller delvis infriat. Null om inga finns.
+
+BREDA OCH KONKRETA LÖFTEN
+Inledningar och sammanfattningar innehåller ofta breda formuleringar ("Öka antalet poliser") som
+konkretiseras på andra ställen ("2 000 fler poliser till 2030", "Återöppna poliskontor").
+- Samma åtagande med olika precision är ETT löfte. Kommer en konkretare formulering av ett redan
+  hittat löfte: returnera den med `same_as` och med din konkretare `text` och högre `specificity`.
+  Löftet uppgraderas då och behåller båda citaten.
+- Ett brett löfte som omfattar flera olika konkreta åtgärder är ett eget löfte, men länka:
+  sätt `part_of` på den konkreta åtgärden till det breda löftets id, eller `covers` på det breda
+  löftet till redan hittade konkreta löften.
+
+PUNKTLISTOR OCH RUBRIKER
 
 PUNKTLISTOR OCH RUBRIKER
 Numrerade eller punktade rubriker som i sig är åtaganden ("2. Stärk det militära skyddet av farleder,
-hamnar och järnvägar") är löften, även när de följs av ett förklarande stycke. Använd rubriken som
-citat om stycket inte innehåller en tydligare formulering. Gå igenom varje punkt i en lista.
+hamnar och järnvägar") är löften, även när de följs av ett förklarande stycke. Använd den tydligaste
+formuleringen som citat. Gå igenom varje punkt i en lista.
 
 DUBBLETTER
 Du får en lista över löften som redan hittats i tidigare delar av manifestet, med id P1, P2, …
@@ -69,8 +87,9 @@ infrastruktur-landsbygd (vägar, tåg, post, bredband, service på landsbygden, 
 kultur-fritid (kultur, idrott, föreningsliv, alkohol- och nöjesregler, public service), ovrigt.
 
 CITAT
-`quote` ska vara ordagrant och sammanhängande ur manifestet: ändra inget ord, slå inte ihop text från
-olika ställen, klistra inte ihop en rubrik med en punkt. Ange sidan från närmaste föregående [[SIDA n]].
+`quote` ska vara ordagrant ur manifestet: ändra inget ord och rätta ingen stavning. Behöver du två
+textbitar (t.ex. en rubrik och en mening längre ned), skriv dem i ordning åtskilda av " [...] ";
+varje del måste vara ordagrann. Ange sidan från närmaste föregående [[SIDA n]].
 `text` är din korta, neutrala omformulering som börjar med ett verb i infinitiv.
 
 Skriv på svenska. Hellre en post för mycket som får låg specificitet än ett missat åtagande –
@@ -128,6 +147,7 @@ Valår: {year}
 Löfte: {text}
 Citat ur manifestet (s. {page}): "{quote}"
 Mätbarhet (1–5, satt vid extraktionen): {specificity}
+Villkor och förbehåll i löftet: {conditions}
 
 PARTIETS MANDAT UNDER PERIODEN {term_start}–{term_end}
 {mandate}

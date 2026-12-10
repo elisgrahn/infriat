@@ -89,8 +89,10 @@ def cmd_extract(a) -> None:
         total.add(res.usage)
         st = res.stats()
         all_stats[abbr] = st
-        print(f"  {st['godkanda']} löften ({st['flera_citat']} med flera citat, {st['sammanslagna']} upprepningar sammanslagna, "
-              f"{st['uppdelade']} från uppdelade meningar, {st['lankar']} länkar)")
+        print(f"  {st['godkanda']} löften: {st['konkreta']} konkreta + {st['paraply']} paraplylöften. "
+              f"{st['sammanslagna']} upprepningar sammanslagna ({st['uppgraderade']} uppgraderade), "
+              f"{st['flera_citat']} med flera citat, {st['uppdelade']} från uppdelade meningar, "
+              f"{st['lankar']} länkar, {st['med_villkor']} med villkor")
         print(f"  nekade citat: {st['nekade']} (nära {st['nara']}, omformulerade {st['omformulerat']}, påhittade {st['paahittat']})")
         print(f"  typer: {st['typer']}  specificitet: {st['specificitet']}")
         ids = {fp.pid: str(uuid.uuid4()) for fp in res.promises}
@@ -98,17 +100,21 @@ def cmd_extract(a) -> None:
             "id": ids[fp.pid], "text": fp.promise.text, "quote": fp.quotes[0].quote, "page": fp.page,
             "quote_verified": True, "category": fp.promise.category, "kind": fp.promise.kind,
             "specificity": fp.promise.specificity, "is_status_quo": fp.promise.kind == "status_quo",
-            "is_red_line": fp.promise.is_red_line,
+            "is_red_line": fp.promise.is_red_line, "conditions": fp.promise.conditions,
+            "is_umbrella": fp.is_umbrella,
         } for fp in res.promises]
         quote_rows = [{"promise_id": ids[fp.pid], "quote": q.quote, "page": q.page, "is_primary": i == 0}
                       for fp in res.promises for i, q in enumerate(fp.quotes)]
         firsts = {fp.pid: fp.quotes[0].quote for fp in res.promises}
-        link_rows = []
+        links: dict[frozenset, dict] = {}
         for fp in res.promises:
             for other in fp.related:
-                if fp.pid < other:
-                    rel = "delar_citat" if firsts[fp.pid] == firsts[other] else "relaterat"
-                    link_rows.append({"a": ids[fp.pid], "b": ids[other], "relation": rel})
+                rel = "delar_citat" if firsts[fp.pid] == firsts[other] else "relaterat"
+                links.setdefault(frozenset((fp.pid, other)), {"a": ids[fp.pid], "b": ids[other], "relation": rel})
+        for fp in res.promises:
+            for child in fp.children:  # preciseras_av vinner över andra länktyper
+                links[frozenset((fp.pid, child))] = {"a": ids[fp.pid], "b": ids[child], "relation": "preciseras_av"}
+        link_rows = list(links.values())
         if out_dir:
             out_dir.mkdir(parents=True, exist_ok=True)
             (out_dir / f"{a.year}-{abbr.lower()}.json").write_text(json.dumps({
@@ -129,10 +135,12 @@ def cmd_extract(a) -> None:
                 "run_id": run_id, "manifest_id": manifests[p["id"]], "text": r.promise.text, "quote": r.promise.quote,
                 "page_hint": r.promise.page, "best_page": r.page, "score": round(r.score, 1), "best_snippet": r.snippet,
             } for r in res.rejected], returning=False)
-    keys = ["foreslagna", "godkanda", "sammanslagna", "uppdelade", "lankar", "nekade", "nara", "omformulerat", "paahittat"]
+    keys = ["foreslagna", "godkanda", "konkreta", "paraply", "sammanslagna", "uppgraderade", "uppdelade", "lankar",
+            "med_villkor", "nekade", "nara", "omformulerat", "paahittat"]
     tot = {k: sum(s[k] for s in all_stats.values()) for k in keys} if all_stats else {}
     if tot:
-        print(f"TOTALT: {tot['godkanda']} löften av {tot['foreslagna']} förslag; {tot['sammanslagna']} upprepningar sammanslagna; "
+        print(f"TOTALT: {tot['godkanda']} löften ({tot['konkreta']} konkreta, {tot['paraply']} paraply) av {tot['foreslagna']} förslag; "
+              f"{tot['sammanslagna']} upprepningar sammanslagna; "
               f"nekade citat {tot['nekade']} (nära {tot['nara']}, omformulerade {tot['omformulerat']}, påhittade {tot['paahittat']})")
     print_usage(provider, total)
     if db:
@@ -170,9 +178,9 @@ def cmd_eval_extract(a) -> None:
 
 # ---------------------------------------------------------------- assess
 def load_promises(db: DB, year: int, where: str, limit: int | None, ids: list[str] | None = None) -> list[dict]:
-    q = f"select=id,text,quote,page,specificity,election_year,party_id,assessments(id,is_current,assessed_at)&election_year=eq.{year}&published=eq.true"
+    q = f"select=id,text,quote,page,specificity,conditions,election_year,party_id,assessments(id,is_current,assessed_at)&election_year=eq.{year}&published=eq.true"
     if ids:
-        q = "select=id,text,quote,page,specificity,election_year,party_id,assessments(id,is_current,assessed_at)&id=in.(" + ",".join(ids) + ")"
+        q = "select=id,text,quote,page,specificity,conditions,election_year,party_id,assessments(id,is_current,assessed_at)&id=in.(" + ",".join(ids) + ")"
     rows = db.select("promises", q)
     if where == "pending":
         rows = [r for r in rows if not any(x["is_current"] for x in r["assessments"])]

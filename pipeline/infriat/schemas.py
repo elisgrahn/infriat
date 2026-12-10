@@ -25,7 +25,10 @@ class ExtractedPromise(BaseModel):
     kind: Kind
     specificity: int = Field(ge=1, le=5)
     is_red_line: bool
-    related_to: list[str] = Field(default_factory=list, description="Id (P… eller n…) för nära sammanhängande löften.")
+    conditions: str | None = Field(None, description="Villkor, förbehåll eller tidsgränser som citatet uttryckligen anger. Null om inga.")
+    part_of: str | None = Field(None, description="Id för ett bredare löfte som detta är en konkret del av. Null om inget.")
+    covers: list[str] = Field(default_factory=list, description="Om detta är ett brett löfte: id för redan hittade konkreta löften som det sammanfattar.")
+    related_to: list[str] = Field(default_factory=list, description="Id (P… eller n…) för övriga nära sammanhängande löften.")
 
 
 class ExtractionResult(BaseModel):

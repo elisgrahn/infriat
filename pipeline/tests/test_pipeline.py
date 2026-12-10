@@ -126,3 +126,35 @@ def test_rejection_buckets(sd_pages):
     assert m.snippet and bucket(m.score) in ("nara", "omformulerat") or m.verified
     m2 = locate("Vi lovar att bygga en bro till månen före år 2030 och ge alla gratis glass", sd_pages)
     assert bucket(m2.score) == "paahittat"
+
+
+def test_upgrade_umbrella_conditions_and_multipart(sd_pages):
+    from infriat import extract as ex
+    pg = [i for i, p in enumerate(sd_pages) if len(p.split()) > 120][:2]
+    w1, w2 = sd_pages[pg[0]].split(), sd_pages[pg[1]].split()
+    q_broad = " ".join(w1[5:20])
+    q_concrete = " ".join(w2[10:30])
+    q_multi = " ".join(w1[40:52]) + " [...] " + " ".join(w1[60:75])
+    chunk1 = {"promises": [
+        _item("n1", q_broad, pg[0] + 1, text="Öka antalet poliser", specificity=2),
+        _item("n2", q_multi, pg[0] + 1, text="Bredare åtgärd", specificity=2),
+    ]}
+    chunk2 = {"promises": [
+        _item("n1", q_concrete, pg[1] + 1, same_as="P1", text="Anställa 2 000 fler poliser till 2030",
+              specificity=5, conditions="till 2030"),
+        _item("n2", " ".join(w2[40:60]), pg[1] + 1, text="Återöppna poliskontor", part_of="P1", specificity=4),
+    ]}
+    prov = FakeProvider(responses=[chunk1, chunk2])
+    real = ex.chunk_pages
+    ex.chunk_pages = lambda pages, max_words: real(pages, 10**6)[:1] * 2
+    try:
+        out = ex.extract_manifest(prov, sd_pages, party_name="SD", party_abbr="SD", year=2026, log=lambda *_: None)
+    finally:
+        ex.chunk_pages = real
+    p1 = out.promises[0]
+    assert p1.upgraded and p1.promise.specificity == 5 and p1.promise.conditions == "till 2030"
+    assert p1.quotes[0].quote == q_concrete and len(p1.quotes) == 2          # konkreta citatet blir huvudcitat
+    assert p1.is_umbrella and "P3" in p1.children and "P1" in out.promises[2].parents
+    assert len(out.promises[1].quotes) == 2                                   # [...] blir två citat
+    st = out.stats()
+    assert st["paraply"] == 1 and st["konkreta"] == 2 and st["uppgraderade"] == 1 and st["nekade"] == 0
