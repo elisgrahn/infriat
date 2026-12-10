@@ -68,17 +68,37 @@ def estimate_cost(provider: str, model: str, usage: Usage) -> float | None:
 
 
 def parse_json(text: str) -> dict:
-    """Plocka ut JSON ur ett svar, även om modellen lagt det i ett kodblock."""
+    """Plocka ut JSON ur ett svar, även om modellen lagt det i ett kodblock, skrivit text runt
+    det, gett flera objekt eller först upprepat schemat. Det sista objektet som inte är ett
+    schema vinner."""
     text = text.strip()
-    m = re.search(r"```(?:json)?\s*(.*?)```", text, re.S)
-    if m:
-        text = m.group(1).strip()
-    start = min([i for i in (text.find("{"), text.find("[")) if i >= 0], default=0)
-    try:
-        return json.loads(text[start:])
-    except json.JSONDecodeError:
-        end = max(text.rfind("}"), text.rfind("]"))
-        return json.loads(text[start:end + 1])
+    blocks = re.findall(r"```(?:json)?\s*(.*?)```", text, re.S)
+    candidates = []
+    dec = json.JSONDecoder()
+    for chunk in (blocks or []) + [text]:
+        i = 0
+        while (i := _next_brace(chunk, i)) >= 0:
+            try:
+                obj, end = dec.raw_decode(chunk, i)
+            except json.JSONDecodeError:
+                i += 1
+                continue
+            candidates.append(obj)
+            i = end
+    good = [c for c in candidates if not _is_schema(c)]
+    good = [c for c in good if isinstance(c, dict)] or good  # "[1]" i löptext är inget svar
+    if not good:
+        raise ValueError("inget giltigt JSON-svar i texten")
+    return good[-1]
+
+
+def _next_brace(text: str, i: int) -> int:
+    hits = [j for j in (text.find("{", i), text.find("[", i)) if j >= 0]
+    return min(hits) if hits else -1
+
+
+def _is_schema(obj) -> bool:
+    return isinstance(obj, dict) and "properties" in obj and obj.get("type") == "object"
 
 
 def find_key(obj, key: str):
@@ -273,7 +293,7 @@ class AnthropicProvider(Provider):
         body: dict = {
             "model": self.model,
             "max_tokens": 16000,
-            "system": system + "\n\nAvsluta med ENDAST giltig JSON enligt detta schema:\n" + json.dumps(schema, ensure_ascii=False),
+            "system": system + "\n\nAvsluta med ENDAST ett giltigt JSON-objekt med dina värden, i det format som detta schema beskriver (skriv inte ut schemat självt):\n" + json.dumps(schema, ensure_ascii=False),
             "messages": [{"role": "user", "content": user}],
         }
         if search:
@@ -293,8 +313,9 @@ class AnthropicProvider(Provider):
         u = data.get("usage", {})
         usage = Usage(u.get("input_tokens", 0), u.get("output_tokens", 0),
                       (u.get("server_tool_use") or {}).get("web_search_requests", 0))
-        text = texts[-1] if texts else ""
-        return LLMResult(parse_json(text), cits, usage, "".join(texts))
+        # Med webbsökning delas svaret upp i flera textblock (ett per citatställe); slå ihop dem.
+        text = "".join(texts)
+        return LLMResult(parse_json(text), cits, usage, text)
 
 
 class FakeProvider(Provider):

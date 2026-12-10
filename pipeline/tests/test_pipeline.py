@@ -285,3 +285,17 @@ def test_pick_balanced_includes_forced():
     ids = {r["id"] for r in s}
     assert len(s) == 40 and {"KD7", "L3"} <= ids
     assert set(Counter(r["party"] for r in s).values()) == {5}
+
+
+def test_parse_json_robust():
+    from infriat.llm import parse_json
+    schema = '{"type": "object", "properties": {"status": {"type": "string"}}}'
+    assert parse_json('Schema: ' + schema + ' Svar: {"status": "infriat"}') == {"status": "infriat"}
+    assert parse_json('{"status": "a"}\n{"status": "b"}') == {"status": "b"}
+    assert parse_json('Text [1] före\n```json\n{"status": "x", "sources": [{"url": "u"}]}\n```') == {"status": "x", "sources": [{"url": "u"}]}
+
+
+def test_parse_json_ignores_footnotes():
+    from infriat.llm import parse_json
+    assert parse_json("{\"status\": \"a\"} enligt källa [2]") == {"status": "a"}
+    assert parse_json("[{\"a\": 1}]") == [{"a": 1}]

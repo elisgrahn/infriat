@@ -19,7 +19,8 @@ Sidan får ligga nere under bytet.
 - [ ] Paraplylöften länkas sällan till sina konkreta delar (`preciseras_av`). Pröva ett avgränsat
       länkningssteg per parti som bara får föreslå länkar och sammanslagningar, aldrig ta bort löften
 - [ ] ~2 % dubbletter kvar på intilliggande sidor (t.ex. C: elbilspremie s. 25/27, FN-toppmöte s. 25/26)
-- [ ] Extrahera 2022 med samma pipeline och jämför mot v1 (v1-citat: 93 % ordagranna, 30 % fel sidnummer)
+- [x] Extrahera 2022 med v2 (körning 29802ca4, `--eval`): 1 299 löften, 4 avvisade citat, $0,35
+- [ ] Jämför 2022-extraktionen mot v1 (v1-citat: 93 % ordagranna, 30 % fel sidnummer)
 - [ ] Rensa bort äldre testkörningar av C och M (`runs` med `is_eval`) när slutversionen är vald
 
 ### 3. Facit och utvärdering av bedömningar (nästa)
@@ -28,9 +29,14 @@ Sidan får ligga nere under bytet.
       bedömde. Lagt i Google Kalkylark ”Infriat – facit 2022 (40 löften)” med rullista för status
 - [~] Handfacit lagt på is (Elis: inget entydigt facit finns, och han är inte statsvetare).
       Arket finns kvar om vi vill granska de oeniga fallen senare
-- [ ] `infriat compare-assess --providers gemini:…,deepseek:…,anthropic:… --limit 5` (provkörning),
-      sedan alla 40. Jämför modellerna mot varandra: överensstämmelse, kappa, påhittade propositioner,
-      andel primärkällor, kostnad. DeepSeek och Claude kräver egna nycklar (GitHub-hemligheter)
+- [x] `infriat compare-assess` provkörd på 5 och körd på 40 v2-löften från 2022 (`--run`, `--include`
+      för de tre fall som var oeniga i provkörningen, i både v1- och v2-formulering). Körning 48648904215:
+      Gemini $1,44 (237 sökningar, generös: 12 infriat), DeepSeek ören (85 % primärkällor, närmast
+      majoriteten), Claude Haiku $1,53 (mest avvikande, 3 svar gick inte att tolka – rättat i `parse_json`).
+      Kappa 0,34–0,54. Inga påhittade propositioner. Stickprov på oeniga fall: varje modell har fel åt
+      sitt håll, och samma löfte i v1- och v2-formulering kan få olika status av samma modell
+- [x] Gemini söker bara om research-anropet saknar systemprompt (tvåstegsanrop i `GeminiProvider`);
+      sökträffarna sparas som källor med riktig adress i stället för Googles omdirigeringslänk
 - [ ] Välj modell per steg efter träffsäkerhet per krona
 - [ ] Bedöm alla 2022-löften (slutbedömning, mandatperioden är slut) och publicera efter granskning
 
