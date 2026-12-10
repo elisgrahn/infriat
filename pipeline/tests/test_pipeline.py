@@ -299,3 +299,17 @@ def test_parse_json_ignores_footnotes():
     from infriat.llm import parse_json
     assert parse_json("{\"status\": \"a\"} enligt källa [2]") == {"status": "a"}
     assert parse_json("[{\"a\": 1}]") == [{"a": 1}]
+
+
+def test_final_assessment_has_no_pagaende(monkeypatch):
+    monkeypatch.setattr("infriat.riksdagen.search", lambda *a, **k: [])
+    resp = {"status": "pagaende", "confidence": "medel", "explanation": "x", "tldr": "y", "sources": []}
+    promise = {"election_year": 2022, "party_abbr": "L", "party_name": "Liberalerna", "text": "Gör skolvalet obligatoriskt",
+               "quote": "obligatoriskt skolval", "page": 3, "kind": "atgard"}
+    prov = FakeProvider(responses=[resp])
+    out = assess_promise(prov, promise, PERIODS, as_of=date(2026, 9, 13))
+    assert out.assessment.status == "ej-infriat"
+    assert "SLUTBEDÖMNING" in prov.calls[-1]["user"] and "Löftestyp: atgard" in prov.calls[-1]["user"]
+    prov = FakeProvider(responses=[dict(resp)])
+    out = assess_promise(prov, promise, PERIODS, as_of=date(2025, 1, 1))
+    assert out.assessment.status == "pagaende" and "SLUTBEDÖMNING" not in prov.calls[-1]["user"]

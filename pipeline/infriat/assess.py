@@ -49,12 +49,14 @@ def assess_promise(provider: Provider, promise: dict, periods: list[GovPeriod], 
     year = promise["election_year"]
     term_start, term_end = TERMS[year]
     end = min(term_end, as_of)
+    final = as_of >= term_end  # slutbedömning: perioden är över, inget kan längre vara pågående
     mandate, strongest = mandate_text(promise["party_abbr"], periods, term_start, end)
     docs = riksdagen.search(riksdagen.keywords(promise["text"]), term_start, end,
                             include_motions=(strongest == "opposition")) if use_riksdagen else []
     user = prompts.ASSESS_USER.format(
         party_name=promise["party_name"], party_abbr=promise["party_abbr"], year=year, text=promise["text"],
-        page=promise.get("page") or "?", quote=promise["quote"], specificity=promise.get("specificity") or "?", conditions=promise.get("conditions") or "inga angivna", term_start=term_start, term_end=term_end,
+        page=promise.get("page") or "?", quote=promise["quote"], specificity=promise.get("specificity") or "?", kind=promise.get("kind") or "okänd",
+        final=prompts.ASSESS_FINAL if final else "", conditions=promise.get("conditions") or "inga angivna", term_start=term_start, term_end=term_end,
         mandate=mandate, as_of=as_of, riksdagen=riksdagen.format_docs(docs))
     try:
         res = provider.generate(system=prompts.ASSESS_SYSTEM, user=user, schema=json_schema(Assessment), search=search)
@@ -65,6 +67,10 @@ def assess_promise(provider: Provider, promise: dict, periods: list[GovPeriod], 
     if a.status == "brutet" and strongest == "opposition":
         a.status = "ej-infriat"
         a.explanation += " (Status justerad: partiet var i opposition under perioden.)"
+    # Regelkontroll: i en slutbedömning finns inget pågående.
+    if final and a.status == "pagaende":
+        a.status = "ej-infriat"
+        a.explanation += " (Status justerad: mandatperioden är slut, inget slutligt beslut fattades.)"
     # Slå ihop modellens egna källor med leverantörens sökcitat
     urls = {s.url for s in a.sources}
     for c in res.citations:

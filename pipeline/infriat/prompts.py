@@ -8,7 +8,7 @@ objektivt om det har infriats.
 """
 
 EXTRACT_VERSION = "extract-v4.1"
-ASSESS_VERSION = "assess-v4.1"
+ASSESS_VERSION = "assess-v4.2"
 
 EXTRACT_SYSTEM = """Du kodar vallöften i ett svenskt partis valmanifest. Målet är en komplett och dubblettfri
 lista över partiets åtaganden, där varje post senare ska kunna följas upp.
@@ -143,6 +143,15 @@ STATUS
 - ej-verifierbar: löftet är så vagt att det inte går att avgöra objektivt om det infriats
   (t.ex. "Stärk Europas försvar"). Beskriv ändå kort vad som hänt inom området.
 
+LÖFTESTYP
+- utfall (ett mål eller en nivå, t.ex. "polistäthet i nivå med EU" eller "vargstam på 170"): infriat bara om
+  målet faktiskt är nått enligt senaste siffror. Beslut som rör sig mot målet ger högst delvis-infriat.
+  Ange siffran och källan.
+- status_quo (att försvara något eller säga nej till något, t.ex. "Nej till vårdnadsbidrag"): infriat om
+  det partiet ville behålla finns kvar eller det partiet sa nej till inte infördes, oavsett vem som
+  agerade. ej-infriat om det ändrades i motsatt riktning; brutet om partiet själv var med och drev ändringen.
+- atgard och riktning: bedöm efter besluten enligt bevisordningen ovan.
+
 SÄKERHET
 - hog: primärkälla bekräftar statusen direkt.
 - medel: stöd i flera sekundärkällor eller indirekta primärkällor.
@@ -157,6 +166,7 @@ Parti: {party_name} ({party_abbr})
 Valår: {year}
 Löfte: {text}
 Citat ur manifestet (s. {page}): "{quote}"
+Löftestyp: {kind}
 Mätbarhet (1–5, satt vid extraktionen): {specificity}
 Villkor och förbehåll i löftet: {conditions}
 
@@ -164,8 +174,18 @@ PARTIETS MANDAT UNDER PERIODEN {term_start}–{term_end}
 {mandate}
 
 BEDÖMNINGSDATUM: {as_of}
-
+{final}
 KANDIDATDOKUMENT FRÅN RIKSDAGENS ÖPPNA DATA (automatisk träfflista, kan vara irrelevanta):
 {riksdagen}
 
 Bedöm löftets status per bedömningsdatumet."""
+
+
+ASSESS_FINAL = """
+SLUTBEDÖMNING: mandatperioden är slut. Status pagaende får INTE användas. Det som bara bereddes vid
+periodens slut (utredning, remiss, aviserat förslag) bedöms så här:
+- ett slutligt beslut är fattat men har inte trätt i kraft: delvis-infriat
+- bara utredning eller avsikt, och partiet satt i regering eller var stödparti: brutet om partiet hade
+  makt att driva frågan men inte tog den till beslut, annars ej-infriat
+- partiet var i opposition: ej-infriat
+"""

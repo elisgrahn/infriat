@@ -178,9 +178,9 @@ def cmd_eval_extract(a) -> None:
 
 # ---------------------------------------------------------------- assess
 def load_promises(db: DB, year: int, where: str, limit: int | None, ids: list[str] | None = None) -> list[dict]:
-    q = f"select=id,text,quote,page,specificity,conditions,election_year,party_id,assessments(id,is_current,assessed_at)&election_year=eq.{year}&published=eq.true"
+    q = f"select=id,text,quote,page,specificity,conditions,kind,election_year,party_id,assessments(id,is_current,assessed_at)&election_year=eq.{year}&published=eq.true"
     if ids:
-        q = "select=id,text,quote,page,specificity,conditions,election_year,party_id,assessments(id,is_current,assessed_at)&id=in.(" + ",".join(ids) + ")"
+        q = "select=id,text,quote,page,specificity,conditions,kind,election_year,party_id,assessments(id,is_current,assessed_at)&id=in.(" + ",".join(ids) + ")"
     rows = db.select("promises", q)
     if where == "pending":
         rows = [r for r in rows if not any(x["is_current"] for x in r["assessments"])]
