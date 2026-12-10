@@ -50,3 +50,15 @@ infriat assess --year 2026 --where oldest --limit 25
 
 2026: SND Vi Vill (snd.se/sv/vivill), hämtade 2026-12-10. 2022: från v1.
 Centerpartiets PDF 2022 är inskannad; texten finns i `c.ocr.txt` (tesseract, svenska).
+
+## Nekade citat
+
+Varje extraktion redovisar hur många citat modellen föreslog som inte fanns i manifestet, i tre grupper:
+`nara` (likhet ≥ 85, kontrollen kan vara för hård), `omformulerat` (60–85) och `paahittat` (< 60).
+De sparas i `rejected_quotes` med närmaste textbit ur manifestet, och summeras i `runs.stats`.
+
+## Sidnummer och visning
+
+`page` är PDF:ens fysiska sidindex (1 = första sidan i filen), inte det tryckta sidnumret, och sätts
+av citatkontrollen, inte av modellen. Det passar en PDF-visare i webbläsaren (pdf.js) som öppnar
+rätt sida och markerar citatet, t.ex. `viewer.html?file=…#page=12&search=<citat>&phrase=true`.

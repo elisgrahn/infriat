@@ -10,7 +10,7 @@ from . import prompts
 from .llm import Provider, Usage
 from .manifest import chunk_pages
 from .schemas import ExtractedPromise, ExtractionResult, json_schema
-from .verify import locate, normalize
+from .verify import bucket, locate, normalize
 
 DUPLICATE_THRESHOLD = 90.0
 
@@ -21,6 +21,7 @@ class VerifiedPromise:
     page: int | None
     verified: bool
     score: float
+    snippet: str | None = None
 
 
 @dataclass
@@ -29,6 +30,15 @@ class ExtractionOutput:
     rejected: list[VerifiedPromise] = field(default_factory=list)
     usage: Usage = field(default_factory=Usage)
     errors: list[str] = field(default_factory=list)
+
+    duplicates: int = 0
+
+    def rejection_stats(self) -> dict:
+        b = {"nara": 0, "omformulerat": 0, "paahittat": 0}
+        for r in self.rejected:
+            b[bucket(r.score)] += 1
+        return {"foreslagna": len(self.promises) + len(self.rejected) + self.duplicates,
+                "godkanda": len(self.promises), "dubbletter": self.duplicates, "nekade": len(self.rejected), **b}
 
     @property
     def verification_rate(self) -> float:
@@ -54,10 +64,12 @@ def extract_manifest(provider: Provider, pages: list[str], *, party_name: str, p
             continue
         for item in items:
             m = locate(item.quote, pages, hint=item.page)
-            vp = VerifiedPromise(item, m.page, m.verified, m.score)
+            vp = VerifiedPromise(item, m.page, m.verified, m.score, m.snippet)
             (out.promises if m.verified else out.rejected).append(vp)
         log(f"  bit {n}/{len(chunks)} s. {chunk.first_page}–{chunk.last_page}: {len(items)} löften")
+    before = len(out.promises)
     out.promises = dedupe(out.promises)
+    out.duplicates = before - len(out.promises)
     return out
 
 

@@ -31,6 +31,16 @@ class Match:
     verified: bool
     page: int | None
     score: float
+    snippet: str | None = None  # närmaste textbit i manifestet (för nekade citat)
+
+
+def bucket(score: float) -> str:
+    """Grov klassning av ett nekat citat."""
+    if score >= 85:
+        return "nara"          # nästan ordagrant: kontrollen kan vara för hård
+    if score >= 60:
+        return "omformulerat"  # innehållet finns men orden är ändrade
+    return "paahittat"         # hittas inte: troligen hallucinerat
 
 
 def locate(quote: str, pages: list[str], hint: int | None = None) -> Match:
@@ -48,14 +58,18 @@ def locate(quote: str, pages: list[str], hint: int | None = None) -> Match:
     for i in order:
         if q in norm_pages[i]:
             return Match(True, i + 1, 100.0)
+    best_i = None
     for i in order:
         score = fuzz.partial_ratio(q, norm_pages[i])
         if score > best.score:
-            best = Match(score >= THRESHOLD, i + 1, score)
+            best, best_i = Match(score >= THRESHOLD, i + 1, score), i
     # Citat som sträcker sig över en sidbrytning
     if not best.verified:
         for i in range(len(pages) - 1):
             joined = norm_pages[i] + " " + norm_pages[i + 1]
             if q in joined:
                 return Match(True, i + 1, 100.0)
+        if best_i is not None:
+            al = fuzz.partial_ratio_alignment(q, norm_pages[best_i])
+            best.snippet = norm_pages[best_i][al.dest_start:al.dest_end][:500]
     return best

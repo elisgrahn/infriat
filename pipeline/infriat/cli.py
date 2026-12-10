@@ -73,6 +73,7 @@ def cmd_extract(a) -> None:
     parties = party_rows(db)
     out_dir = Path(a.out) if a.out else None
     total = Usage()
+    all_stats: dict[str, dict] = {}
     run_id = start_run(db, "extract", provider, prompts.EXTRACT_VERSION, a.eval) if db else None
     manifests = {}
     if db:
@@ -85,8 +86,10 @@ def cmd_extract(a) -> None:
         pages = read_pages(pdf)
         res = extract_manifest(provider, pages, party_name=p["name"], party_abbr=abbr, year=a.year, max_words=a.chunk_words)
         total.add(res.usage)
-        print(f"  {len(res.promises)} verifierade löften, {len(res.rejected)} avvisade "
-              f"(verifieringsgrad {res.verification_rate:.0%})")
+        st = res.rejection_stats()
+        all_stats[abbr] = st
+        print(f"  {st['godkanda']} godkända, {st['dubbletter']} dubbletter, {st['nekade']} nekade citat "
+              f"(nära ordagrant {st['nara']}, omformulerade {st['omformulerat']}, troligen påhittade {st['paahittat']})")
         rows = [{
             "text": v.promise.text, "quote": v.promise.quote, "page": v.page, "quote_verified": True,
             "category": v.promise.category, "specificity": v.promise.specificity,
@@ -97,16 +100,27 @@ def cmd_extract(a) -> None:
             (out_dir / f"{a.year}-{abbr.lower()}.json").write_text(json.dumps({
                 "party": abbr, "provider": provider.spec, "prompt_version": prompts.EXTRACT_VERSION,
                 "promises": rows,
-                "rejected": [{"quote": v.promise.quote, "page_hint": v.promise.page, "score": round(v.score, 1)} for v in res.rejected],
+                "stats": st,
+                "rejected": [{"text": v.promise.text, "quote": v.promise.quote, "page_hint": v.promise.page,
+                              "best_page": v.page, "score": round(v.score, 1), "best_snippet": v.snippet} for v in res.rejected],
                 "errors": res.errors}, ensure_ascii=False, indent=2))
         if db:
             for r in rows:
                 r.update({"manifest_id": manifests[p["id"]], "party_id": p["id"], "election_year": a.year,
                           "extract_run_id": run_id, "published": not a.eval})
             db.insert("promises", rows, returning=False)
+            db.insert("rejected_quotes", [{
+                "run_id": run_id, "manifest_id": manifests[p["id"]], "text": v.promise.text, "quote": v.promise.quote,
+                "page_hint": v.promise.page, "best_page": v.page, "score": round(v.score, 1), "best_snippet": v.snippet,
+            } for v in res.rejected], returning=False)
+    tot = {k: sum(s[k] for s in all_stats.values()) for k in next(iter(all_stats.values()), {})}
+    if tot:
+        print(f"TOTALT: {tot['godkanda']} godkända av {tot['foreslagna']} föreslagna. Nekade citat: {tot['nekade']} "
+              f"(nära {tot['nara']} = kontrollen ev. för hård, omformulerade {tot['omformulerat']}, påhittade {tot['paahittat']})")
     print_usage(provider, total)
     if db:
         finish_run(db, run_id, provider, total)
+        db.update("runs", f"id=eq.{run_id}", {"stats": {"total": tot, "per_parti": all_stats}})
         print(f"  körning {run_id} sparad")
 
 

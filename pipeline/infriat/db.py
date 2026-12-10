@@ -16,7 +16,10 @@ class DB:
         self.key = key or os.environ.get("SUPABASE_SERVICE_ROLE_KEY") or os.environ.get("SUPABASE_SECRET_KEY")
         if not self.key:
             raise RuntimeError("SUPABASE_SERVICE_ROLE_KEY saknas")
-        self.h = {"apikey": self.key, "Authorization": f"Bearer {self.key}", "Content-Type": "application/json"}
+        # Nya nycklar (sb_secret_…) skickas bara som apikey; äldre JWT-nycklar även som Bearer.
+        self.h = {"apikey": self.key, "Content-Type": "application/json"}
+        if not self.key.startswith("sb_"):
+            self.h["Authorization"] = f"Bearer {self.key}"
 
     def select(self, table: str, query: str = "select=*") -> list[dict]:
         rows, offset = [], 0

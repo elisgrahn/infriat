@@ -94,3 +94,14 @@ def test_broken_not_allowed_for_opposition(monkeypatch):
 def test_parse_json_variants():
     assert parse_json('```json\n{"a": 1}\n```') == {"a": 1}
     assert parse_json('Här är svaret: {"a": [1, 2]} hoppas det hjälper') == {"a": [1, 2]}
+
+
+def test_rejection_buckets(sd_pages):
+    from infriat.verify import bucket
+    page = next(i for i, p in enumerate(sd_pages) if len(p.split()) > 80)
+    words = sd_pages[page].split()[10:30]
+    near = " ".join(words[:9] + ["absolut"] + words[9:])
+    m = locate(near, sd_pages)
+    assert m.snippet and bucket(m.score) in ("nara", "omformulerat") or m.verified
+    m2 = locate("Vi lovar att bygga en bro till månen före år 2030 och ge alla gratis glass", sd_pages)
+    assert bucket(m2.score) == "paahittat"
