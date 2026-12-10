@@ -46,6 +46,9 @@ def bucket(score: float) -> str:
 ELLIPSIS = re.compile(r"\s*(?:\[\s*(?:\.\.\.|…)\s*\]|\(\s*(?:\.\.\.|…)\s*\))\s*")
 
 
+LIST_LEAD = re.compile(r"^\s*[^.:\n]{0,60}:\s*(?:[•●▪◦\-–]\s*)?")
+
+
 def split_parts(quote: str) -> list[str]:
     """Dela ett citat som modellen satt ihop med [...] i sina delar."""
     return [p.strip() for p in ELLIPSIS.split(quote) if len(normalize(p)) >= 12]
@@ -54,7 +57,18 @@ def split_parts(quote: str) -> list[str]:
 def locate_parts(quote: str, pages: list[str], hint: int | None = None) -> list[tuple[str, Match]]:
     """Kontrollera varje del för sig. Ett citat utan [...] ger en enda del."""
     parts = split_parts(quote) if ELLIPSIS.search(quote) else [quote]
-    return [(p, locate(p, pages, hint)) for p in (parts or [quote])]
+    out = []
+    for p in parts or [quote]:
+        m = locate(p, pages, hint)
+        if not m.verified:
+            # Modellen sätter ibland listinledningen framför punkten ("Moderaterna vill: • Införa …").
+            stripped = LIST_LEAD.sub("", p, count=1)
+            if stripped != p and len(normalize(stripped)) >= 12:
+                m2 = locate(stripped, pages, hint)
+                if m2.verified:
+                    p, m = stripped, m2
+        out.append((p, m))
+    return out
 
 
 def locate(quote: str, pages: list[str], hint: int | None = None) -> Match:

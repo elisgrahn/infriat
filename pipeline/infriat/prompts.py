@@ -7,7 +7,7 @@ genomföra en viss handling eller uppnå ett visst utfall, och där det går att
 objektivt om det har infriats.
 """
 
-EXTRACT_VERSION = "extract-v4.0"
+EXTRACT_VERSION = "extract-v4.1"
 ASSESS_VERSION = "assess-v4.0"
 
 EXTRACT_SYSTEM = """Du kodar vallöften i ett svenskt partis valmanifest. Målet är en komplett och dubblettfri
@@ -87,7 +87,8 @@ infrastruktur-landsbygd (vägar, tåg, post, bredband, service på landsbygden, 
 kultur-fritid (kultur, idrott, föreningsliv, alkohol- och nöjesregler, public service), ovrigt.
 
 CITAT
-`quote` ska vara ordagrant ur manifestet: ändra inget ord och rätta ingen stavning. Behöver du två
+`quote` ska vara ordagrant ur manifestet: ändra inget ord och rätta ingen stavning. Ta inte med
+listinledningar ("Moderaterna vill:") eller punkttecken; börja citatet där punkten börjar. Behöver du två
 textbitar (t.ex. en rubrik och en mening längre ned), skriv dem i ordning åtskilda av " [...] ";
 varje del måste vara ordagrann. Ange sidan från närmaste föregående [[SIDA n]].
 `text` är din korta, neutrala omformulering som börjar med ett verb i infinitiv.
