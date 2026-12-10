@@ -324,3 +324,27 @@ def test_final_assessment_pagaende_rules(monkeypatch):
     prov = FakeProvider(responses=[dict(resp)])
     out = assess_promise(prov, promise, PERIODS, as_of=date(2025, 1, 1))
     assert out.assessment.status == "pagaende" and "BOKSLUT" not in prov.calls[-1]["user"]
+
+
+def test_search_many_merges_and_ranks(monkeypatch):
+    from infriat import riksdagen
+    db = {
+        "straffbarhetsålder": [{"dok_id": "P1", "typ": "prop", "rm": "2025/26", "beteckning": "293", "titel": "t", "datum": "2026-07-01"}],
+        "unga lagöverträdare": [{"dok_id": "P1", "typ": "prop", "rm": "2025/26", "beteckning": "293", "titel": "t", "datum": "2026-07-01"},
+                                {"dok_id": "S1", "typ": "sou", "rm": "2024/25", "beteckning": "1", "titel": "u", "datum": "2025-01-01"}],
+        "straffmyndighetsåldern sänka": [],
+    }
+    monkeypatch.setattr(riksdagen, "search", lambda q, *a, **k: db.get(q, []))
+    docs = riksdagen.search_many(["straffmyndighetsåldern sänka", "straffbarhetsålder", "unga lagöverträdare", "unga lagöverträdare"],
+                                 date(2022, 9, 26), date(2026, 9, 13))
+    assert [d["dok_id"] for d in docs] == ["P1", "S1"]
+
+
+def test_assess_uses_model_queries(monkeypatch):
+    seen = []
+    monkeypatch.setattr("infriat.riksdagen.search", lambda q, *a, **k: seen.append(q) or [])
+    prov = FakeProvider(responses=[{"status": "infriat", "confidence": "hog", "explanation": "x", "tldr": "y", "sources": []}])
+    promise = {"election_year": 2022, "party_abbr": "SD", "party_name": "Sverigedemokraterna",
+               "text": "Sänka straffmyndighetsåldern", "quote": "sänka straffmyndighetsåldern", "page": 1}
+    out = assess_promise(prov, promise, PERIODS, as_of=date(2026, 9, 13))
+    assert out.assessment.status == "infriat" and "testfraga" in seen

@@ -61,6 +61,22 @@ class AssessOutput:
     error: str | None = None
 
 
+def find_docs(provider: Provider, promise: dict, start: date, end: date, motions: bool):
+    """Låt modellen föreslå sökfrågor i riksdagens språk (billigt, utan webbsökning), och sök med
+    dem plus de automatiska nyckelorden. Partiets ord är ofta andra än lagtextens."""
+    queries, usage = [riksdagen.keywords(promise["text"])], None
+    try:
+        res = provider.generate(system=prompts.QUERY_SYSTEM,
+                                user=f"Löfte: {promise['text']}\nCitat: {promise['quote']}",
+                                schema={"type": "object", "properties": {"queries": {"type": "array", "items": {"type": "string"}}},
+                                        "required": ["queries"]}, search=False)
+        queries += [q for q in (res.data or {}).get("queries", []) if isinstance(q, str)][:5]
+        usage = res.usage
+    except Exception:  # sökfrågorna är en hjälp, inte ett krav
+        pass
+    return riksdagen.search_many(queries, start, end, include_motions=motions), usage
+
+
 def final_text(nxt: str | None, horizon: int | None, allow_pending: bool) -> str:
     role = {"regeringsparti": "regeringsparti", "stödparti": "stödparti", "opposition": "i opposition",
             None: "okänd (ingen ny regering har tillträtt)"}[nxt]
@@ -80,8 +96,8 @@ def assess_promise(provider: Provider, promise: dict, periods: list[GovPeriod], 
     # pagaende är bara rimligt i ett bokslut om löftet sträcker sig förbi perioden eller partiet sitter kvar vid makten
     allow_pending = bool(horizon) or nxt in ("regeringsparti", "stödparti")
     mandate, strongest = mandate_text(promise["party_abbr"], periods, term_start, end)
-    docs = riksdagen.search(riksdagen.keywords(promise["text"]), term_start, end,
-                            include_motions=(strongest == "opposition")) if use_riksdagen else []
+    docs, query_usage = (find_docs(provider, promise, term_start, end, strongest == "opposition")
+                         if use_riksdagen else ([], None))
     user = prompts.ASSESS_USER.format(
         party_name=promise["party_name"], party_abbr=promise["party_abbr"], year=year, text=promise["text"],
         page=promise.get("page") or "?", quote=promise["quote"], specificity=promise.get("specificity") or "?", kind=promise.get("kind") or "okänd",
@@ -106,6 +122,8 @@ def assess_promise(provider: Provider, promise: dict, periods: list[GovPeriod], 
         if c["url"] not in urls:
             a.sources.append(SourceRef(url=c["url"], title=c.get("title")))
             urls.add(c["url"])
+    if query_usage is not None:
+        res.usage.add(query_usage)
     return AssessOutput(a, res)
 
 

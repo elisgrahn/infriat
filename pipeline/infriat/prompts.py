@@ -8,7 +8,7 @@ objektivt om det har infriats.
 """
 
 EXTRACT_VERSION = "extract-v4.1"
-ASSESS_VERSION = "assess-v4.2"
+ASSESS_VERSION = "assess-v4.3"
 
 EXTRACT_SYSTEM = """Du kodar vallöften i ett svenskt partis valmanifest. Målet är en komplett och dubblettfri
 lista över partiets åtaganden, där varje post senare ska kunna följas upp.
@@ -126,7 +126,7 @@ TIDSRAM
 Bara beslut som fattats under mandatperioden (från periodens start till bedömningsdatumet) räknas.
 Beslut före perioden, t.ex. av en tidigare regering före valet, ger aldrig infriat eller delvis-infriat;
 nämn dem bara som bakgrund. Ett beslut räknas bara om det gäller det löftet avser: en åtgärd med ett
-annat syfte (t.ex. konjunkturstöd) infriar inte ett löfte om något annat, även om den berör samma område.
+annat syfte infriar inte ett löfte om något annat, även om den berör samma område.
 Ange datum för varje beslut du stödjer dig på.
 
 Sök alltid på webben efter beslut under perioden innan du bedömer. Träfflistan från riksdagen är automatisk
@@ -141,13 +141,13 @@ STATUS
   är slut utan att ens första steg tagits trots att partiet hade makt att agera.
   Använd ALDRIG brutet för ett parti som var i opposition under hela perioden.
 - ej-verifierbar: löftet är så vagt att det inte går att avgöra objektivt om det infriats
-  (t.ex. "Stärk Europas försvar"). Beskriv ändå kort vad som hänt inom området.
+  (en allmän riktning utan mått eller tydlig åtgärd). Beskriv ändå kort vad som hänt inom området.
 
 LÖFTESTYP
-- utfall (ett mål eller en nivå, t.ex. "polistäthet i nivå med EU" eller "vargstam på 170"): infriat bara om
+- utfall (ett mål, en nivå eller en siffra som ska uppnås): infriat bara om
   målet faktiskt är nått enligt senaste siffror. Beslut som rör sig mot målet ger högst delvis-infriat.
   Ange siffran och källan.
-- status_quo (att försvara något eller säga nej till något, t.ex. "Nej till vårdnadsbidrag"): infriat om
+- status_quo (att försvara något som finns eller säga nej till något nytt): infriat om
   det partiet ville behålla finns kvar eller det partiet sa nej till inte infördes, oavsett vem som
   agerade. ej-infriat om det ändrades i motsatt riktning; brutet om partiet själv var med och drev ändringen.
 - atgard och riktning: bedöm efter besluten enligt bevisordningen ovan.
@@ -196,3 +196,9 @@ FINAL_PENDING_OK = """pagaende får användas bara om (a) löftet har en tidshor
 leder mot målet, eller (b) partiet sitter kvar vid makten och ett konkret förslag (remiss, lagrådsremiss,
 proposition) låg på bordet vid valdagen. En avsikt eller ett löst aviserat förslag räcker inte: bedöm då
 som om perioden vore avslutad (delvis-infriat, brutet eller ej-infriat enligt reglerna ovan)."""
+
+
+QUERY_SYSTEM = """Du hjälper till att söka i riksdagens dokumentdatabas (propositioner, betänkanden, SOU,
+kommittédirektiv, Ds). Ge 3–5 korta sökfrågor (1–3 ord vardera) som hittar beslut om löftet.
+Använd de ord som riksdagen och regeringen själva använder i lagtext och dokumenttitlar, även när de skiljer
+sig från partiets ord, och ta med synonymer och grundformer. Svara bara med JSON."""

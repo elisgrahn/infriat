@@ -52,3 +52,18 @@ def prop_exists(rm: str, nr: int) -> bool | None:
     except (httpx.HTTPError, ValueError):
         return None
     return any(d.get("rm") == rm and str(d.get("beteckning")) == str(nr) for d in items)
+
+
+def search_many(queries: list[str], start: date, end: date, limit: int = 15, include_motions: bool = False) -> list[dict]:
+    """Kör flera sökfrågor och slå ihop träffarna. Dokument som flera frågor hittar kommer först,
+    sedan beslutsnära typer (prop, bet) före utredningar."""
+    hits: dict[str, dict] = {}
+    count: dict[str, int] = {}
+    for q in dict.fromkeys(q.strip() for q in queries if q and q.strip()):
+        for d in search(q, start, end, limit=10, include_motions=include_motions):
+            key = d["dok_id"] or f"{d['rm']}:{d['beteckning']}:{d['typ']}"
+            hits.setdefault(key, d)
+            count[key] = count.get(key, 0) + 1
+    order = {"prop": 0, "bet": 1, "dir": 2, "sou": 3, "ds": 4, "mot": 5}
+    ranked = sorted(hits, key=lambda k: (-count[k], order.get(hits[k]["typ"], 9), hits[k].get("datum") or ""))
+    return [hits[k] for k in ranked[:limit]]

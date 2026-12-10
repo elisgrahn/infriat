@@ -329,6 +329,8 @@ class FakeProvider(Provider):
 
     def generate(self, *, system, user, schema, search=False):
         self.calls.append({"system": system, "user": user, "search": search})
+        if "queries" in (schema or {}).get("properties", {}):  # sökfrågor till riksdagen
+            return LLMResult({"queries": ["testfraga"]}, [], Usage(10, 10, 0))
         data = self.responses.pop(0) if self.responses else {"promises": []}
         return LLMResult(data, [], Usage(len(user) // 4, 100, int(search)))
 
