@@ -1,89 +1,86 @@
 # CLAUDE.md
 
-This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+Instruktioner för Claude (Claude Code och chatt) i det här repot. Svara på svenska.
 
-## Commands
+## Läget
+
+Infriat ([infriat.se](https://infriat.se)) följer upp svenska partiers vallöften. Det öppna,
+icke-kommersiella verktyget (AGPLv3) byggs om från grunden på grenen **`v2`**:
+
+- **Klart:** ny datamodell i egen Supabase, Python-pipeline som extraherar löften ur valmanifest,
+  alla åtta manifest för 2026 extraherade (opublicerade).
+- **Pågår härnäst:** facit och utvärdering av statusbedömningar. Se **`PLAN.md`** för stegen och
+  besluten bakom dem. Läs den först.
+- **Gammalt:** `src/`, `supabase/functions/` och `roadmap.md` hör till v1 (byggd i Lovable). De ska
+  ersättas, inte byggas vidare på.
+
+## Arbetssätt med Elis
+
+- Driv arbetet själv. Dra bara in Elis för sådant bara han kan göra (nycklar, godkännanden,
+  betalning) och säg då exakt vad han ska göra eller skriva.
+- Testa på ett fall först (helst det svåraste, t.ex. största manifestet), granska utdata mot källan,
+  rätta och kör om, sedan ett andra fall innan allt körs. Redovisa före/efter-siffror och kostnad.
+- Inget som kostar pengar utan att Elis sagt ja. Budget: förbetalt saldo i Google AI Studio,
+  tänkt tak 50–100 kr/månad.
+- Förklara nya facktermer kort första gången.
+
+## Struktur (v2)
+
+```
+pipeline/            Python-pipeline (paketet infriat)
+  infriat/llm.py       utbytbart lager mot modeller: "gemini:…", "deepseek:…", "anthropic:…"
+  infriat/manifest.py  PDF → sidtext (pdftotext -raw/vanlig per sida, OCR-fil om den finns,
+                       rensning av sidhuvuden och sidnummer) och uppdelning i bitar à 1 200 ord
+  infriat/verify.py    citatkontroll mot PDF-texten (ordagrant efter normalisering, ≥ 92 % likhet)
+  infriat/extract.py   manifest → löften (en passage, ser redan hittade löften, slår ihop upprepningar)
+  infriat/assess.py    statusbedömning med riksdagens öppna data som primärkällor
+  infriat/prompts.py   versionerade promptar (höj versionen vid varje ändring)
+  infriat/cli.py       kommandon: extract, assess, eval-extract, eval-assess, verify-quotes,
+                       label-sheet, label-import
+  tests/               pytest (kör alltid före commit)
+data/manifests/{år}/{parti}.pdf   manifest; c.ocr.txt för inskannade C 2022
+.github/workflows/pipeline.yml   kör pipelinen i GitHub Actions (arbetsflödet ligger på main, checkar ut v2)
+```
+
+## Köra
 
 ```bash
-npm run dev      # dev server at http://localhost:8080
-npm run build    # production build
-npm run lint     # ESLint
+cd pipeline && pip install -e ".[dev]" && pytest -q      # kräver poppler-utils
+# Mot databasen (kräver SUPABASE_SERVICE_ROLE_KEY och GEMINI_API_KEY i miljön):
+infriat extract --year 2026 --party C --write --eval --out ut
+# Eller i GitHub Actions (hemligheterna finns där):
+gh workflow run pipeline.yml -R elisgrahn/infriat --ref main -f args="extract --year 2026 --party C --write --eval --out ut"
+gh run watch -R elisgrahn/infriat
 ```
 
-No test suite exists. Use `npm run build` to type-check and catch errors.
+`--eval` sparar löften opublicerade. Varje körning loggas i tabellen `runs` med modell,
+promptversion, tokens, kostnad och statistik (`runs.stats`).
 
-## What This Project Is
+## Datamodell (Supabase-projekt `infriat`, ref `beuinjdihzssffxggzio`, eu-north-1)
 
-**Infriat** is a Swedish political promise tracker at [infriat.se](https://infriat.se). Users browse, filter, and analyze election promises made by Swedish parties, with AI-assisted status analysis (Google Gemini) and community voting on promise outcomes.
+- `parties`, `elections`, `government_periods` (partiförkortningar i `governing`/`support`)
+- `manifests` (källa SND Vi Vill för 2026, sha256, sidantal)
+- `promises`: `text` (kort, verb i infinitiv), `quote` (huvudcitat), `page` (PDF:ens fysiska sida),
+  `category`, `kind` (atgard/utfall/riktning/status_quo), `specificity` 1–5, `conditions`,
+  `is_red_line`, `is_umbrella`, `published`, `extract_run_id`, `legacy_id` (v1)
+- `promise_quotes`: alla ställen i manifestet där löftet står
+- `promise_links`: `relaterat`, `delar_citat` (uppdelad mening), `preciseras_av` (a brett → b konkret)
+- `assessments` (historik, en `is_current` per löfte, `review` måste vara `godkand` för att synas),
+  `sources`, `rejected_quotes`, `runs`, `eval_labels`, vyn `eval_results`
+- `legacy_*`: rå export från v1
+- RLS: allt låst; publiken läser bara publicerade löften och godkända bedömningar.
 
-## Architecture & Data Flow
+### Fasta strängar
+- Status: `infriat`, `delvis-infriat`, `pagaende`, `ej-infriat`, `brutet`, `ej-verifierbar`
+  (`pagaende` hette `utreds` i v1)
+- Kategorier: `valfard`, `halsa`, `utbildning`, `arbetsmarknad`, `migration`, `rattssakerhet`,
+  `forsvar`, `klimat-miljo`, `bostad`, `demokrati`, `ekonomi`, `utrikes-eu`,
+  `infrastruktur-landsbygd`, `kultur-fritid`, `ovrigt`
 
-```
-PDF manifest → ManifestUpload → analyze-manifest (Edge Fn + Gemini) → promises table
-promises table → Index page → PromiseCard (with badges, admin actions)
-              → Statistics / About pages
-              → PromiseDetailOverlay (URL param: ?promise=<id>)
-Community votes → status_suggestions table → Admin page review → status update
-```
+## Regler
 
-**Promise lifecycle**: `pending-analysis` → one of `infriat | delvis-infriat | utreds | ej-infriat | brutet` (set by `analyze-promise-status` Edge Function or Admin approval of community suggestions).
-
-**Deep-link pattern**: selected promise lives in `?promise=<id>` query param (not path). The `/lofte/:id` route renders `Index` with the overlay open. `FilterContext` owns all other filter params (`parties`, `statuses`, `govStatus`, `categories`, `statusQuo`, `search`, `sort`, `period`) and syncs them to the URL using the `setSearchParams` callback form to avoid clobbering `?promise=`.
-
-**Cloudflare Worker** (`cloudflare-worker/`): routes `infriat.se/lofte/*` — crawlers get OG metadata HTML from the `og-metadata` Edge Function; real users get the SPA transparently proxied from the Lovable CDN.
-
-## Project-Specific Conventions
-
-### Swedish domain language — use these exact strings
-- Promise statuses (DB enum + UI): `infriat`, `delvis-infriat`, `utreds`, `ej-infriat`, `brutet`, `pending-analysis`
-- Policy categories (DB enum): `valfard`, `halsa`, `utbildning`, `arbetsmarknad`, `migration`, `rattssakerhet`, `forsvar`, `klimat-miljo`, `bostad`, `demokrati`, `ovrigt`
-- Government role: `governing` | `support` | `opposition` (computed client-side via `getMandateType()` in `src/lib/utils.ts`)
-- Party names are stored as full Swedish names in state/DB; URL params use abbreviations (S, M, SD, …). Conversion: `src/utils/partyAbbreviations.ts`
-
-### Config-driven UI — never hardcode status/category appearance
-All visual styling for statuses lives in `src/config/badgeConfig.ts` (`STATUS_CONFIG`). All category styling is in `CATEGORY_CONFIG` in the same file. Adding a new status or category requires updating the DB enum migration AND this config file.
-
-### `Category` type is derived from the DB enum
-```ts
-export type Category = Enums<"policy_category">;  // in src/config/badgeConfig.ts
-```
-Never manually duplicate the category list — `src/integrations/supabase/types.ts` is the source of truth and is **auto-generated; do not edit it directly**.
-
-### Supabase client import
-```ts
-import { supabase } from "@/integrations/supabase/client";
-```
-
-### Edge Functions (`supabase/functions/`)
-- Deno runtime — use `https://deno.land/` and `https://esm.sh/` imports, never npm.
-- Every function must handle `OPTIONS` preflight using `corsResponse`, `jsonResponse`, `errorResponse` from `_shared/cors.ts`.
-- Admin-only functions call `requireAdmin(req)` from `_shared/auth.ts` → returns `{ userClient, adminClient, user }`. Use `adminClient` for writes (bypasses RLS).
-- Gemini calls use `requireGoogleApiKey()` + `geminiUrl()` from `_shared/gemini.ts`. Model: `gemini-2.5-flash`.
-- `extractFunctionError()` in `src/lib/utils.ts` normalises all Supabase function invocation errors for toast display.
-
-### Admin access
-Role check via `user_roles` table (`role = 'admin'`). The `useAuth()` hook exposes `{ user, session, isAdmin, loading }`. Admin UI is gated behind `isAdmin` on the `/admin` route.
-
-### Responsive / mobile patterns
-- `ResponsiveContext` + `useResponsive` for breakpoint-aware rendering
-- `StickyBarContext` / `useStickyBar` tracks whether the mobile filter bar is stuck
-- `PromiseCard` has `sharedCompactBadges` prop — badge compactness is coordinated across cards via `onCompactNeedChange` callbacks to keep the grid uniform
-
-## Key Files
-
-| Path | Purpose |
-|------|---------|
-| `src/App.tsx` | Provider stack (no routes/layout) |
-| `src/router.tsx` | All route definitions |
-| `src/layouts/MainLayout.tsx` | Navbar + Footer + Outlet |
-| `src/pages/Index.tsx` | Main promise list page |
-| `src/store/FilterContext.tsx` | URL-synced filter state (split into `useFilterState` / `useFilterDispatch` for perf) |
-| `src/types/promise.ts` | Core types: `PromiseData`, `GovernmentPeriod`, `SORT_OPTIONS` |
-| `src/services/promises.ts` | Data fetching (`fetchPromises`, `fetchGovernmentPeriods`) |
-| `src/hooks/usePromises.ts` | Hook: fetching, filtering, sorting, computed stats |
-| `src/config/badgeConfig.ts` | Single source of truth for all status, category, measurability, and statusQuo UI |
-| `src/lib/utils.ts` | `cn()`, `getMandateType()`, `extractFunctionError()` |
-| `src/lib/promiseMetrics.ts` | Chart/analytics data computation |
-| `supabase/functions/_shared/` | Shared Edge Function utilities (CORS, auth, Gemini) |
-| `supabase/functions/analyze-manifest/` | PDF → promises extraction via Gemini |
-| `src/integrations/supabase/types.ts` | Auto-generated DB types — do not edit |
+- Ett löfte publiceras bara om dess citat återfinns ordagrant i manifestet.
+- `brutet` får aldrig sättas för ett parti som varit i opposition hela perioden (kontrolleras i kod).
+- Primärkällor (riksdagen.se, regeringen.se) går före nyheter i bedömningar.
+- Hemligheter (service role-nyckel, API-nycklar) får aldrig hamna i koden, loggar eller chatten.
+- Elis anteckningar finns i hans valv (repot `elisgrahn/valv`, sidan `Ämnen/Infriat/Infriat.md`).

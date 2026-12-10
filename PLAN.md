@@ -1,0 +1,72 @@
+# Plan: Infriat v2 ersätter v1
+
+Målet är att v2 helt ersätter den gamla Lovable-versionen på infriat.se. Ordningen är nerifrån och upp:
+data och pipeline först, utvärdering av modeller, sedan ny frontend, sist byte av domän.
+Sidan får ligga nere under bytet.
+
+## Steg
+
+### 1. Datagrund ✅ (10 dec 2026)
+- [x] Eget Supabase-projekt `infriat` (eu-north-1) i Elis privata organisation
+- [x] Ny datamodell (se CLAUDE.md), v1-data migrerad: 1 097 löften och 420 bedömningar från 2022, ogranskade
+- [x] Manifest 2022 (från v1) och 2026 (SND Vi Vill) i `data/manifests/`; C 2022 OCR:ad
+
+### 2. Extraktion ✅ (10 dec 2026)
+- [x] Pipeline i Python med utbytbart modellager, citatkontroll och körningslogg
+- [x] Alla åtta manifest 2026 extraherade med `gemini-3.1-flash-lite`, prompt `extract-v4.x`:
+      C 422, M 243, L 229, S 209, KD 125, MP 94, SD 56, V 27 = 1 405 löften, 16 nekade citat, 0 påhittade
+- [ ] Granska V (bara 27 löften på ~1 900 ord): stickprov mot manifestet
+- [ ] Paraplylöften länkas sällan till sina konkreta delar (`preciseras_av`). Pröva ett avgränsat
+      länkningssteg per parti som bara får föreslå länkar och sammanslagningar, aldrig ta bort löften
+- [ ] ~2 % dubbletter kvar på intilliggande sidor (t.ex. C: elbilspremie s. 25/27, FN-toppmöte s. 25/26)
+- [ ] Extrahera 2022 med samma pipeline och jämför mot v1 (v1-citat: 93 % ordagranna, 30 % fel sidnummer)
+- [ ] Rensa bort äldre testkörningar av C och M (`runs` med `is_eval`) när slutversionen är vald
+
+### 3. Facit och utvärdering av bedömningar (nästa)
+- [ ] `infriat label-sheet --n 40` → Elis sätter status på ~40 löften från 2022 → `label-import`
+      (helst som ett kalkylark han kan fylla i på mobilen)
+- [ ] `infriat eval-assess --providers gemini:…,deepseek:…,anthropic:…` på facit.
+      DeepSeek och Claude kräver egna nycklar och kostar lite: Elis beslutar
+- [ ] Välj modell per steg efter träffsäkerhet per krona
+- [ ] Bedöm alla 2022-löften (slutbedömning, mandatperioden är slut) och publicera efter granskning
+
+### 4. Granskning och publicering
+- [ ] Enkelt granskningsflöde för Elis: lista ogranskade bedömningar, godkänn/avvisa (`review`)
+- [ ] Publicera valda extraktionskörningar (`published = true`)
+- [ ] Återkommande uppdatering: schemalägg `assess --where oldest --limit 25` i arbetsflödet
+      (raden `schedule` är förberedd) och hoppa över slutgiltiga statusar
+
+### 5. Ny frontend
+- [ ] Design i Claude Design
+- [ ] Statiskt genererade sidor (SSG) som läser från Supabase vid bygget; en sida per löfte med riktig HTML
+      för botar och delningsförhandsvisningar (ingen Cloudflare Worker)
+- [ ] PDF-visare (pdf.js) som öppnar rätt sida och markerar citatet: `#page=N&search=…&phrase=true`
+- [ ] Visa paraplylöften med sina konkreta delar, villkor och alla citat
+
+### 6. Byte
+- [ ] Hosting (GitHub Pages eller Cloudflare Pages), peka om infriat.se
+- [ ] Slå ihop `v2` till `main`, ta bort `src/`, `supabase/functions/` och `cloudflare-worker/` från v1
+- [ ] Stäng Lovable-projektet
+
+### Senare
+- Löften från andra källor än manifest (partiledardebatter, intervjuer). Exempel: C:s löfte om SD:s
+  inflytande stod inte i manifestet 2026.
+- Röda linjer som egen vy.
+- Lögndetektor för politiker generellt: bara solklara, lätt verifierbara påståenden mot primärdata,
+  resten bakom ett röstsystem.
+- Egen lokal modell.
+
+## Beslut
+
+| Datum | Beslut | Varför |
+|---|---|---|
+| 2026-12-09 | Bygg om nerifrån och upp i stället för att flytta v1 | v1:s promptar var byggda för äldre modeller och ovetenskapliga |
+| 2026-12-09 | Utbytbart modellager och utvärdering mot facit | Välj modell på mätbar träffsäkerhet, inte känsla |
+| 2026-12-09 | Ingen Cloudflare Worker; statiska sidor | Workern har strulat; statisk HTML är läsbar för botar |
+| 2026-12-10 | Pipeline i Python i GitHub Actions, inte edge functions | Lättare att testa; Elis är hemma i Python |
+| 2026-12-10 | Citat måste stå ordagrant i PDF:en | Spärr mot påhittade löften; motverkar AI:ns dåliga rykte |
+| 2026-12-10 | `utreds` → `pagaende`; ny status `ej-verifierbar` | Täcker mer än utredningar; vaga löften (t.ex. SD:s) ska inte tvingas in i ja/nej |
+| 2026-12-10 | Bitar à 1 200 ord i en passage som ser redan hittade löften | Större bitar gav en tredjedel så många löften; separata efterpass ger inte alltid bättre resultat |
+| 2026-12-10 | Ett åtagande per post; upprepningar = ett löfte med flera citat | Varje post ska kunna bedömas för sig och räknas en gång |
+| 2026-12-10 | `pdftotext -raw` per sida | Tvåspaltiga manifest (M) blandades ihop |
+| 2026-12-10 | Sidnummer = PDF:ens fysiska sida, satt av citatkontrollen | Modellens sidnummer var ofta fel; passar en PDF-visare |
