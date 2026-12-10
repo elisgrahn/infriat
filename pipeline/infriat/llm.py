@@ -145,7 +145,7 @@ class GeminiProvider(Provider):
         if not self.key:
             raise LLMError("GEMINI_API_KEY saknas")
 
-    RESEARCH = ("Gör först research: sök på webben efter beslut, propositioner, betänkanden, budgetbeslut och "
+    RESEARCH = ("Sök på webben innan du svarar. Gör research: sök efter beslut, propositioner, betänkanden, budgetbeslut och "
                 "regeringsuppdrag som rör löftet. Svara med en saklig sammanställning i punktform med datum, "
                 "beteckningar och källans URL för varje uppgift. Ingen JSON ännu och ingen slutlig bedömning.")
 
@@ -154,20 +154,22 @@ class GeminiProvider(Provider):
             return self._call(system, user, schema)
         # Med sök och JSON-svar i samma anrop valde Gemini att inte söka alls (probe 2026-12-10).
         # Därför två steg: research med sökning i fritext, sedan strukturering utan sökning.
-        research = self._call(system, user + "\n\n" + self.RESEARCH, None, search=True)
+        # Utan systemprompt och med uppmaningen först: annars bedömde modellen att den redan visste nog.
+        research = self._call(None, self.RESEARCH + "\n\n" + user, None, search=True)
         final = self._call(system, user + "\n\nRESEARCH (från webbsökning):\n" + research.raw_text +
                            "\n\nGör nu bedömningen utifrån researchen och svara enligt schemat.", schema)
         final.citations = research.citations + final.citations
         final.usage.add(research.usage)
         return final
 
-    def _call(self, system: str, user: str, schema: dict | None, search: bool = False) -> LLMResult:
+    def _call(self, system: str | None, user: str, schema: dict | None, search: bool = False) -> LLMResult:
         url = f"https://generativelanguage.googleapis.com/v1beta/models/{self.model}:generateContent"
         body: dict = {
-            "systemInstruction": {"parts": [{"text": system}]},
             "contents": [{"role": "user", "parts": [{"text": user}]}],
             "generationConfig": {"temperature": 0.2},
         }
+        if system:
+            body["systemInstruction"] = {"parts": [{"text": system}]}
         if search:
             body["tools"] = [{"google_search": {}}]
         headers = {"x-goog-api-key": self.key, "Content-Type": "application/json"}
