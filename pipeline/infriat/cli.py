@@ -13,6 +13,8 @@ from __future__ import annotations
 import argparse
 import csv
 import json
+import threading
+from concurrent.futures import ThreadPoolExecutor
 import uuid
 import sys
 from collections import Counter, defaultdict
@@ -177,8 +179,15 @@ def cmd_eval_extract(a) -> None:
 
 
 # ---------------------------------------------------------------- assess
-def load_promises(db: DB, year: int, where: str, limit: int | None, ids: list[str] | None = None) -> list[dict]:
+def load_promises(db: DB, year: int, where: str, limit: int | None, ids: list[str] | None = None,
+                  run: str | None = None, party: str | None = None) -> list[dict]:
     q = f"select=id,text,quote,page,specificity,conditions,kind,election_year,party_id,assessments(id,is_current,assessed_at)&election_year=eq.{year}&published=eq.true"
+    if run:  # en extraktionskörning, publicerad eller ej (paraplylöften bedöms via sina delar)
+        q = (f"select=id,text,quote,page,specificity,conditions,kind,election_year,party_id,assessments(id,is_current,assessed_at)"
+             f"&extract_run_id=eq.{run}&is_umbrella=eq.false")
+    if party:
+        pid = next(p["id"] for p in db.select("parties") if p["abbreviation"] == party)
+        q += f"&party_id=eq.{pid}"
     if ids:
         q = "select=id,text,quote,page,specificity,conditions,kind,election_year,party_id,assessments(id,is_current,assessed_at)&id=in.(" + ",".join(ids) + ")"
     rows = db.select("promises", q)
@@ -205,7 +214,7 @@ def save_assessment(db: DB, run_id: str, promise_id: str, out, is_eval: bool) ->
 
 
 def run_assessments(db: DB, provider, rows: list[dict], *, is_eval: bool, as_of: date, search: bool,
-                    runs: int = 1, meta: dict | None = None) -> tuple[dict, Usage]:
+                    runs: int = 1, meta: dict | None = None, workers: int = 1) -> tuple[dict, Usage]:
     """Bedöm löftena och spara. Med runs > 1 bedöms varje löfte flera gånger och en domare avgör vid
     oenighet. Returnerar ({löftes-id: Assessment}, användning); `meta` fylls med röster per löfte."""
     parties = {p["id"]: p for p in db.select("parties")}
@@ -213,26 +222,37 @@ def run_assessments(db: DB, provider, rows: list[dict], *, is_eval: bool, as_of:
     version = prompts.ASSESS_VERSION + (f"+domare{runs}" if runs > 1 else "")
     run_id = start_run(db, "assess", provider, version, is_eval)
     usage, done = Usage(), {}
-    for i, r in enumerate(rows, 1):
+    lock = threading.Lock()
+
+    def one(i: int, r: dict) -> None:
         p = parties[r["party_id"]]
         promise = {**r, "party_abbr": p["abbreviation"], "party_name": p["name"]}
-        if runs > 1:
-            out = assess_with_judge(provider, promise, gov, as_of=as_of, search=search, runs=runs)
-            if out.usage:
-                usage.add(out.usage)
-        else:
-            out = assess_promise(provider, promise, gov, as_of=as_of, search=search)
-            if out.result:
-                usage.add(out.result.usage)
+        try:
+            if runs > 1:
+                out = assess_with_judge(provider, promise, gov, as_of=as_of, search=search, runs=runs)
+                used = out.usage
+            else:
+                out = assess_promise(provider, promise, gov, as_of=as_of, search=search)
+                used = out.result.usage if out.result else None
+        except Exception as e:  # ett löfte som fallerar ska inte stoppa resten
+            print(f"  [{i}/{len(rows)}] fel: {type(e).__name__}: {str(e)[:200]}", flush=True)
+            return
+        with lock:
+            if used:
+                usage.add(used)
         if out.assessment is None:
-            print(f"  [{i}/{len(rows)}] fel: {(out.error or '')[:200]}")
-            continue
-        done[r["id"]] = out.assessment
-        if meta is not None:
-            meta[r["id"]] = {"votes": out.votes, "judged": out.judged}
+            print(f"  [{i}/{len(rows)}] fel: {(out.error or '')[:200]}", flush=True)
+            return
         save_assessment(db, run_id, r["id"], out, is_eval)
+        with lock:
+            done[r["id"]] = out.assessment
+            if meta is not None:
+                meta[r["id"]] = {"votes": out.votes, "judged": out.judged}
         extra = f" [röster: {' / '.join(out.votes)}{', domare' if out.judged else ''}]" if out.votes else ""
-        print(f"  [{i}/{len(rows)}] {p['abbreviation']}: {out.assessment.status} ({out.assessment.confidence}){extra} – {r['text'][:70]}")
+        print(f"  [{i}/{len(rows)}] {p['abbreviation']}: {out.assessment.status} ({out.assessment.confidence}){extra} – {r['text'][:70]}", flush=True)
+
+    with ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
+        list(pool.map(lambda x: one(*x), enumerate(rows, 1)))
     finish_run(db, run_id, provider, usage)
     print_usage(provider, usage)
     return done, usage
@@ -241,9 +261,11 @@ def run_assessments(db: DB, provider, rows: list[dict], *, is_eval: bool, as_of:
 def cmd_assess(a) -> None:
     db = DB()
     provider = get_provider(a.provider)
-    rows = load_promises(db, a.year, a.where, a.limit)
-    print(f"Bedömer {len(rows)} löften med {provider.spec}")
-    run_assessments(db, provider, rows, is_eval=False, as_of=date.today(), search=not a.no_search, runs=a.runs)
+    rows = load_promises(db, a.year, a.where, a.limit, run=a.run, party=a.party)
+    as_of = date.fromisoformat(a.as_of) if a.as_of else date.today()
+    print(f"Bedömer {len(rows)} löften med {provider.spec} per {as_of} ({a.runs} körningar, {a.workers} parallella)")
+    run_assessments(db, provider, rows, is_eval=a.eval, as_of=as_of, search=not a.no_search, runs=a.runs,
+                    workers=a.workers)
 
 
 def cmd_eval_assess(a) -> None:
@@ -496,6 +518,11 @@ def main(argv: list[str] | None = None) -> None:
     s.add_argument("--limit", type=int, default=20)
     s.add_argument("--no-search", action="store_true")
     s.add_argument("--runs", type=int, default=2, help="oberoende bedömningar per löfte; domare vid oenighet (1 = av)")
+    s.add_argument("--run", help="bedöm löftena från en extraktionskörning (även opublicerade)")
+    s.add_argument("--party", help="bara ett parti, t.ex. SD")
+    s.add_argument("--as-of", help="bedömningsdatum (standard: i dag)")
+    s.add_argument("--workers", type=int, default=6, help="löften som bedöms parallellt")
+    s.add_argument("--eval", action="store_true", help="spara som utvärdering (inte is_current)")
     s.set_defaults(fn=cmd_assess)
 
     ea = sub.add_parser("eval-assess")
