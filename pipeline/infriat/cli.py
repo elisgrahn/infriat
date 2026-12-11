@@ -15,6 +15,7 @@ import csv
 import json
 import threading
 from concurrent.futures import ThreadPoolExecutor
+import os
 import uuid
 import sys
 from collections import Counter, defaultdict
@@ -491,6 +492,42 @@ def cmd_label_import(a) -> None:
     print(f"Importerade {len(rows)} facitrader.")
 
 
+def cmd_export_page(args) -> None:
+    """Skriv löften och aktuella bedömningar för en extraktionskörning som kompakt JSON (läsvyn)."""
+    db = DB()
+    parties = {p["id"]: p["abbreviation"] for p in db.select("parties")}
+    ids = [i for i in (args.include or "").split(",") if i]
+    cols = "select=id,party_id,text,quote,page,category,kind,specificity,is_umbrella,legacy_id"
+    rows = db.select("promises", f"{cols}&extract_run_id=eq.{args.run}&order=page")
+    if ids:
+        rows += db.select("promises", f"{cols}&id=in.({','.join(ids)})")
+    cur = {}
+    pids = [r["id"] for r in rows]
+    for i in range(0, len(pids), 150):
+        q = ("select=promise_id,status,confidence,explanation,tldr,votes,judged,sources(url,title,kind)"
+             f"&is_current=eq.true&promise_id=in.({','.join(pids[i:i + 150])})")
+        for a in db.select("assessments", q):
+            cur[a["promise_id"]] = a
+    out = []
+    for r in rows:
+        x = {"i": r["id"], "p": parties.get(r["party_id"]), "t": r["text"], "q": r["quote"], "pg": r["page"],
+             "c": r["category"], "k": r["kind"], "s": r["specificity"]}
+        if r.get("is_umbrella"):
+            x["u"] = True
+        if r["id"] in ids:
+            x["v1"] = True
+        a = cur.get(r["id"])
+        if a:
+            x["a"] = {"st": a["status"], "cf": a["confidence"], "ex": a["explanation"], "tl": a["tldr"],
+                      "v": a.get("votes"), "j": a.get("judged"),
+                      "src": [{"u": s["url"], "t": s["title"], "k": s["kind"]} for s in a.get("sources") or []]}
+        out.append(x)
+    os.makedirs(args.out, exist_ok=True)
+    with open(os.path.join(args.out, "data.json"), "w") as f:
+        json.dump(out, f, ensure_ascii=False, separators=(",", ":"))
+    print(f"{len(out)} löften, {sum(1 for x in out if 'a' in x)} bedömda -> {args.out}/data.json")
+
+
 def main(argv: list[str] | None = None) -> None:
     ap = argparse.ArgumentParser(prog="infriat")
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -561,6 +598,11 @@ def main(argv: list[str] | None = None) -> None:
     ps.add_argument("--models", default="gemini-3.1-flash-lite,gemini-3.5-flash-lite,gemini-2.5-flash")
     ps.set_defaults(fn=cmd_probe_search)
 
+    xp = sub.add_parser("export-page", help="löften och bedömningar som JSON för läsvyn (gratis)")
+    xp.add_argument("--run", required=True)
+    xp.add_argument("--include", default="")
+    xp.add_argument("--out", default="ut")
+    xp.set_defaults(fn=cmd_export_page)
     vq = sub.add_parser("verify-quotes")
     vq.add_argument("--year", type=int, required=True)
     vq.add_argument("--write", action="store_true")
