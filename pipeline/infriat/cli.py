@@ -20,7 +20,7 @@ from datetime import date, datetime, timezone
 from pathlib import Path
 
 from . import compare, labels, prompts
-from .assess import GovPeriod, assess_promise, source_kind
+from .assess import GovPeriod, assess_promise, assess_with_judge, source_kind
 from .db import DB
 from .extract import compare_to_reference, extract_manifest
 from .llm import Usage, estimate_cost, get_provider
@@ -198,28 +198,41 @@ def save_assessment(db: DB, run_id: str, promise_id: str, out, is_eval: bool) ->
         db.update("assessments", f"promise_id=eq.{promise_id}&is_current=eq.true", {"is_current": False})
     row = db.insert("assessments", {
         "promise_id": promise_id, "run_id": run_id, "status": a.status, "confidence": a.confidence,
-        "explanation": a.explanation, "tldr": a.tldr, "is_current": not is_eval})[0]
+        "explanation": a.explanation, "tldr": a.tldr, "is_current": not is_eval,
+        "votes": out.votes, "judged": out.judged})[0]
     db.insert("sources", [{"assessment_id": row["id"], "url": s.url, "title": s.title, "kind": source_kind(s.url)}
                           for s in a.sources], returning=False)
 
 
-def run_assessments(db: DB, provider, rows: list[dict], *, is_eval: bool, as_of: date, search: bool) -> tuple[dict, Usage]:
-    """Bedöm löftena och spara. Returnerar ({löftes-id: Assessment}, användning)."""
+def run_assessments(db: DB, provider, rows: list[dict], *, is_eval: bool, as_of: date, search: bool,
+                    runs: int = 1, meta: dict | None = None) -> tuple[dict, Usage]:
+    """Bedöm löftena och spara. Med runs > 1 bedöms varje löfte flera gånger och en domare avgör vid
+    oenighet. Returnerar ({löftes-id: Assessment}, användning); `meta` fylls med röster per löfte."""
     parties = {p["id"]: p for p in db.select("parties")}
     gov = periods(db)
-    run_id = start_run(db, "assess", provider, prompts.ASSESS_VERSION, is_eval)
+    version = prompts.ASSESS_VERSION + (f"+domare{runs}" if runs > 1 else "")
+    run_id = start_run(db, "assess", provider, version, is_eval)
     usage, done = Usage(), {}
     for i, r in enumerate(rows, 1):
         p = parties[r["party_id"]]
         promise = {**r, "party_abbr": p["abbreviation"], "party_name": p["name"]}
-        out = assess_promise(provider, promise, gov, as_of=as_of, search=search)
+        if runs > 1:
+            out = assess_with_judge(provider, promise, gov, as_of=as_of, search=search, runs=runs)
+            if out.usage:
+                usage.add(out.usage)
+        else:
+            out = assess_promise(provider, promise, gov, as_of=as_of, search=search)
+            if out.result:
+                usage.add(out.result.usage)
         if out.assessment is None:
-            print(f"  [{i}/{len(rows)}] fel: {out.error[:200]}")
+            print(f"  [{i}/{len(rows)}] fel: {(out.error or '')[:200]}")
             continue
-        usage.add(out.result.usage)
         done[r["id"]] = out.assessment
+        if meta is not None:
+            meta[r["id"]] = {"votes": out.votes, "judged": out.judged}
         save_assessment(db, run_id, r["id"], out, is_eval)
-        print(f"  [{i}/{len(rows)}] {p['abbreviation']}: {out.assessment.status} ({out.assessment.confidence}) – {r['text'][:70]}")
+        extra = f" [röster: {' / '.join(out.votes)}{', domare' if out.judged else ''}]" if out.votes else ""
+        print(f"  [{i}/{len(rows)}] {p['abbreviation']}: {out.assessment.status} ({out.assessment.confidence}){extra} – {r['text'][:70]}")
     finish_run(db, run_id, provider, usage)
     print_usage(provider, usage)
     return done, usage
@@ -230,7 +243,7 @@ def cmd_assess(a) -> None:
     provider = get_provider(a.provider)
     rows = load_promises(db, a.year, a.where, a.limit)
     print(f"Bedömer {len(rows)} löften med {provider.spec}")
-    run_assessments(db, provider, rows, is_eval=False, as_of=date.today(), search=not a.no_search)
+    run_assessments(db, provider, rows, is_eval=False, as_of=date.today(), search=not a.no_search, runs=a.runs)
 
 
 def cmd_eval_assess(a) -> None:
@@ -311,14 +324,18 @@ def cmd_compare_assess(a) -> None:
     rows.sort(key=lambda r: ids.index(r["id"]))
     rows = rows[: a.limit] if a.limit else rows
     as_of = date.fromisoformat(a.as_of)
-    results, costs = {}, {}
+    results, costs, metas = {}, {}, {}
     for spec in a.providers.split(","):
         provider = get_provider(spec)
         print(f"\n== {spec} ({len(rows)} löften)")
-        results[spec], usage = run_assessments(db, provider, rows, is_eval=True, as_of=as_of, search=not a.no_search)
+        metas[spec] = {}
+        results[spec], usage = run_assessments(db, provider, rows, is_eval=True, as_of=as_of, search=not a.no_search,
+                                               runs=a.runs, meta=metas[spec])
         cost = estimate_cost(provider.name, provider.model, usage)
         costs[spec] = cost if cost is not None else f"{usage.input_tokens // 1000}k/{usage.output_tokens // 1000}k tokens"
     report = compare_report(rows, results, costs)
+    if a.runs > 1:
+        report += "\n" + judge_report(rows, metas, results)
     print("\n" + report)
     if a.out:
         out = Path(a.out)
@@ -327,6 +344,20 @@ def cmd_compare_assess(a) -> None:
         (out / "jamforelse.json").write_text(json.dumps({
             spec: {k: v.model_dump() for k, v in res.items()} for spec, res in results.items()},
             ensure_ascii=False, indent=1), encoding="utf-8")
+
+
+def judge_report(rows: list[dict], metas: dict, results: dict) -> str:
+    text = {r["id"]: r["text"] for r in rows}
+    L = []
+    for spec, meta in metas.items():
+        n = len(meta)
+        judged = [k for k, m in meta.items() if m["judged"]]
+        agree = sum(1 for m in meta.values() if m["votes"] and len(set(m["votes"])) == 1)
+        L += [f"## Domare: {spec}", "", f"Eniga körningar: {agree} av {n}. Domaren avgjorde: {len(judged)}.", ""]
+        for k in judged:
+            L.append(f"- {' / '.join(meta[k]['votes'])} → **{results[spec][k].status}** – {text.get(k, k)[:90]}")
+        L.append("")
+    return "\n".join(L)
 
 
 def compare_report(rows: list[dict], results: dict, costs: dict) -> str:
@@ -458,6 +489,7 @@ def main(argv: list[str] | None = None) -> None:
     s.add_argument("--where", choices=["pending", "oldest", "all"], default="pending")
     s.add_argument("--limit", type=int, default=20)
     s.add_argument("--no-search", action="store_true")
+    s.add_argument("--runs", type=int, default=2, help="oberoende bedömningar per löfte; domare vid oenighet (1 = av)")
     s.set_defaults(fn=cmd_assess)
 
     ea = sub.add_parser("eval-assess")
@@ -476,6 +508,7 @@ def main(argv: list[str] | None = None) -> None:
     ca.add_argument("--limit", type=int, help="bara de första N i urvalet (provkörning)")
     ca.add_argument("--as-of", default="2026-09-13")
     ca.add_argument("--no-search", action="store_true")
+    ca.add_argument("--runs", type=int, default=1, help="2 = två körningar per löfte och domare vid oenighet")
     ca.add_argument("--out")
     ca.set_defaults(fn=cmd_compare_assess)
 

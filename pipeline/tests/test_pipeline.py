@@ -348,3 +348,30 @@ def test_assess_uses_model_queries(monkeypatch):
                "text": "Sänka straffmyndighetsåldern", "quote": "sänka straffmyndighetsåldern", "page": 1}
     out = assess_promise(prov, promise, PERIODS, as_of=date(2026, 9, 13))
     assert out.assessment.status == "infriat" and "testfraga" in seen
+
+
+def _resp(status, conf="medel", url="https://riksdagen.se/a"):
+    return {"status": status, "confidence": conf, "explanation": f"e {status}", "tldr": "t", "sources": [{"url": url}]}
+
+
+def test_judge_not_called_when_runs_agree(monkeypatch):
+    from infriat.assess import assess_with_judge
+    monkeypatch.setattr("infriat.riksdagen.search", lambda *a, **k: [])
+    prov = FakeProvider(responses=[_resp("infriat", "medel", "https://a"), _resp("infriat", "hog", "https://b")])
+    promise = {"election_year": 2022, "party_abbr": "M", "party_name": "Moderaterna", "text": "x", "quote": "x", "page": 1}
+    out = assess_with_judge(prov, promise, PERIODS, as_of=date(2026, 9, 13))
+    assert out.assessment.status == "infriat" and out.assessment.confidence == "hog"
+    assert out.votes == ["infriat", "infriat"] and not out.judged
+    assert {s.url for s in out.assessment.sources} == {"https://a", "https://b"}
+    assert not any("DOMARE" in c["system"] for c in prov.calls)
+
+
+def test_judge_decides_on_disagreement(monkeypatch):
+    from infriat.assess import assess_with_judge
+    monkeypatch.setattr("infriat.riksdagen.search", lambda *a, **k: [])
+    prov = FakeProvider(responses=[_resp("ej-infriat"), _resp("infriat", url="https://prop"), _resp("delvis-infriat")])
+    promise = {"election_year": 2022, "party_abbr": "M", "party_name": "Moderaterna", "text": "x", "quote": "x", "page": 1}
+    out = assess_with_judge(prov, promise, PERIODS, as_of=date(2026, 9, 13))
+    assert out.judged and out.votes == ["ej-infriat", "infriat"] and out.assessment.status == "delvis-infriat"
+    judge_call = prov.calls[-1]
+    assert "DOMARE" in judge_call["system"] and "BEDÖMNING 2: infriat" in judge_call["user"] and "https://prop" in judge_call["user"]

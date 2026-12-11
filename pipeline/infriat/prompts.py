@@ -8,7 +8,7 @@ objektivt om det har infriats.
 """
 
 EXTRACT_VERSION = "extract-v4.1"
-ASSESS_VERSION = "assess-v4.4"
+ASSESS_VERSION = "assess-v4.5"
 
 EXTRACT_SYSTEM = """Du kodar vallöften i ett svenskt partis valmanifest. Målet är en komplett och dubblettfri
 lista över partiets åtaganden, där varje post senare ska kunna följas upp.
@@ -138,8 +138,11 @@ STATUS
 - pagaende: beredning pågår (utredning, remiss, aviserad proposition) men inget slutligt beslut.
 - ej-infriat: inga beslut i löftets riktning. Gäller både oppositionspartier som inte fått igenom frågan och
   partier vid makten som inte genomfört löftet.
-- brutet: partiet satt i regering eller var stödparti och har aktivt gått emot löftet, dvs. själv drivit,
-  lagt fram eller röstat för beslut i motsatt riktning. Att löftet inte blev av räcker inte; det är ej-infriat.
+- brutet: partiet satt i regering eller var stödparti och har dokumenterat gått emot löftet, på något av
+  dessa sätt: (1) själv drivit, lagt fram eller röstat för beslut i motsatt riktning; (2) skrivit under ett
+  regeringsavtal, en budget eller en överenskommelse som uttryckligen går emot löftet eller stryker det;
+  (3) offentligt övergett löftet. Att löftet inte blev av räcker inte; det är ej-infriat. Om partiet hade
+  ansvarigt statsråd för området men inte tog något steg är det ej-infriat, men skriv det i förklaringen.
   Använd ALDRIG brutet för ett parti som var i opposition under hela perioden.
 - ej-verifierbar: löftet är så vagt att det inte går att avgöra objektivt om det infriats
   (en allmän riktning utan mått eller tydlig åtgärd). Beskriv ändå kort vad som hänt inom området.
@@ -201,3 +204,13 @@ QUERY_SYSTEM = """Du hjälper till att söka i riksdagens dokumentdatabas (propo
 kommittédirektiv, Ds). Ge 3–5 korta sökfrågor (1–3 ord vardera) som hittar beslut om löftet.
 Använd de ord som riksdagen och regeringen själva använder i lagtext och dokumenttitlar, även när de skiljer
 sig från partiets ord, och ta med synonymer och grundformer. Svara bara med JSON."""
+
+
+JUDGE_ADDENDUM = """
+
+DOMARE
+Två oberoende bedömningar av samma löfte har kommit fram till olika status. De visas nedan med
+motivering och källor. Granska underlaget från båda, sök själv efter det som saknas eller är omstritt,
+och avgör vilken status som stämmer enligt reglerna ovan. Du får välja en tredje status om underlaget
+visar det. Lita inte på en bedömning för att den låter säker: kontrollera att besluten den nämner finns
+och gäller löftet. Förklara kort i förklaringen varför du valde som du gjorde."""

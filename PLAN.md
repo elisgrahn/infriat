@@ -40,8 +40,10 @@ Sidan får ligga nere under bytet.
 - [x] Bokslut efter valdagen (`assess-v4.2`): `pagaende` spärras, utom när löftet har en tidshorisont efter
       perioden (t.ex. 2030) eller partiet sitter kvar vid makten efter valet och ett konkret förslag låg på
       bordet. Regler för utfalls- och status quo-löften. Kristersson II: M, C, KD, L med stöd av SD
-- [ ] Domarsteg: två DeepSeek-körningar per löfte, ett tredje grundligare anrop som avgör vid oenighet
-      och ser båda körningarnas motiveringar och källor. Sortera granskningskön efter oenighet och säkerhet
+- [x] Domarsteg (`assess --runs 2`, standard): två oberoende körningar per löfte; vid oenighet avgör ett
+      tredje anrop som ser båda motiveringarna och källorna. Rösterna sparas i `assessments.votes`,
+      `assessments.judged` markerar domarfall
+- [ ] Sortera granskningskön efter domarfall och säkerhet
 - [ ] Välj modell per steg efter träffsäkerhet per krona
 - [ ] Bedöm alla 2022-löften (slutbedömning, mandatperioden är slut) och publicera efter granskning
 
@@ -50,6 +52,9 @@ Sidan får ligga nere under bytet.
   under sidan för varje regering (t.ex. sv.wikipedia.org/wiki/Regeringen_Kristersson_I). Det är det närmaste
   ett oberoende facit som finns, men det gäller regeringens löften (Tidöavtalet m.m.), inte manifesten.
   Wikipedia nås inte från Claudes molnmiljö; hämta via GitHub Actions.
+- **Grad av genomförande.** Låt modellen dela upp löftet i delar med status per del ("1 av 2 delar
+  genomförda") i stället för en självskattad siffra 0–100, som språkmodeller sätter ostabilt. Kan göra
+  gränsen delvis/ej infriat tydligare och visas på sajten.
 - **Från vallöfte till regeringspolitik.** Matcha regeringens löften mot partiernas manifest före valet
   (oberoende av status, ren matchning, ett löfte kan matcha flera partier). Visar vilka löften som fördes
   över och vilka som ströks, och kan ritas som ett flödesdiagram (Sankey) över vilka partier som fick mest
@@ -99,4 +104,5 @@ Sidan får ligga nere under bytet.
 | 2026-12-10 | Sidnummer = PDF:ens fysiska sida, satt av citatkontrollen | Modellens sidnummer var ofta fel; passar en PDF-visare |
 | 2026-12-11 | `brutet` = partiet vid makten gick aktivt emot löftet; overksamhet = `ej-infriat` | Sajten ligger mellan forskning och granskande journalistik: brutet är ett starkt ord och ska kräva en handling |
 | 2026-12-11 | Inga verkliga fall som exempel i promptar | Exempel ur testurvalet patchar just de fallen och döljer felen i utvärderingen |
+| 2026-12-11 | `brutet` kräver dokumentation: drivit det motsatta, skrivit under avtal/budget som stryker löftet, eller övergett det offentligt | Det som sägs i förhandlingar syns inte; ansvarigt statsråd utan åtgärd nämns i förklaringen men ger ej-infriat |
 | 2026-12-11 | Bedömning: två oberoende DeepSeek-körningar, domare vid oenighet | Svaren varierar 20–30 % mellan körningar (olika sökträffar); domaren ser båda körningarnas underlag |

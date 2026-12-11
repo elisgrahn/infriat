@@ -8,7 +8,7 @@ from datetime import date
 from pydantic import ValidationError
 
 from . import prompts, riksdagen
-from .llm import LLMResult, Provider
+from .llm import LLMResult, Provider, Usage
 from .schemas import Assessment, SourceRef, json_schema
 
 TERMS = {2022: (date(2022, 9, 26), date(2026, 9, 13)), 2026: (date(2026, 9, 28), date(2030, 9, 8))}
@@ -59,6 +59,58 @@ class AssessOutput:
     assessment: Assessment | None
     result: LLMResult | None
     error: str | None = None
+    votes: list[str] | None = None  # status från varje oberoende körning
+    judged: bool = False            # domaren avgjorde
+    usage: Usage | None = None      # sammanlagd användning för alla anrop
+
+
+def format_opinions(opinions: list[Assessment]) -> str:
+    parts = []
+    for i, a in enumerate(opinions, 1):
+        src = "\n".join(f"  - {s.url}" for s in a.sources[:12]) or "  (inga)"
+        parts.append(f"BEDÖMNING {i}: {a.status} (säkerhet {a.confidence})\n{a.explanation}\nKällor:\n{src}")
+    return "\n\n".join(parts)
+
+
+def assess_with_judge(provider: Provider, promise: dict, periods: list[GovPeriod], *, as_of: date,
+                      search: bool = True, use_riksdagen: bool = True, runs: int = 2) -> AssessOutput:
+    """Bedöm löftet `runs` gånger oberoende av varandra. Är de eniga gäller den statusen; annars
+    avgör en domare som ser alla bedömningarnas motiveringar och källor."""
+    usage = Usage()
+    outs: list[AssessOutput] = []
+    for _ in range(runs):
+        o = assess_promise(provider, promise, periods, as_of=as_of, search=search, use_riksdagen=use_riksdagen)
+        if o.assessment is None:  # ett nytt försök vid ogiltigt svar
+            o = assess_promise(provider, promise, periods, as_of=as_of, search=search, use_riksdagen=use_riksdagen)
+        if o.result:
+            usage.add(o.result.usage)
+        if o.assessment is not None:
+            outs.append(o)
+    if not outs:
+        return AssessOutput(None, None, "alla körningar misslyckades", usage=usage)
+    votes = [o.assessment.status for o in outs]
+    if len(set(votes)) == 1:
+        rank = {"hog": 0, "medel": 1, "lag": 2}
+        best = min(outs, key=lambda o: rank.get(o.assessment.confidence, 3))
+        a = best.assessment.model_copy(deep=True)
+        urls = {s.url for s in a.sources}
+        for o in outs:  # samla källorna från alla eniga körningar
+            for s_ in o.assessment.sources:
+                if s_.url not in urls:
+                    a.sources.append(s_)
+                    urls.add(s_.url)
+        return AssessOutput(a, best.result, votes=votes, judged=False, usage=usage)
+    j = assess_promise(provider, promise, periods, as_of=as_of, search=search, use_riksdagen=use_riksdagen,
+                       judge_of=[o.assessment for o in outs])
+    if j.result:
+        usage.add(j.result.usage)
+    if j.assessment is None:  # domaren misslyckades: ta den försiktigaste bedömningen och sänk säkerheten
+        order = ["ej-verifierbar", "ej-infriat", "pagaende", "delvis-infriat", "infriat", "brutet"]
+        o = min(outs, key=lambda o: order.index(o.assessment.status) if o.assessment.status in order else 9)
+        a = o.assessment.model_copy(deep=True)
+        a.confidence = "lag"
+        return AssessOutput(a, o.result, votes=votes, judged=False, usage=usage)
+    return AssessOutput(j.assessment, j.result, votes=votes, judged=True, usage=usage)
 
 
 def find_docs(provider: Provider, promise: dict, start: date, end: date, motions: bool):
@@ -86,7 +138,7 @@ def final_text(nxt: str | None, horizon: int | None, allow_pending: bool) -> str
 
 
 def assess_promise(provider: Provider, promise: dict, periods: list[GovPeriod], *, as_of: date,
-                   search: bool = True, use_riksdagen: bool = True) -> AssessOutput:
+                   search: bool = True, use_riksdagen: bool = True, judge_of: list[Assessment] | None = None) -> AssessOutput:
     year = promise["election_year"]
     term_start, term_end = TERMS[year]
     end = min(term_end, as_of)
@@ -104,7 +156,11 @@ def assess_promise(provider: Provider, promise: dict, periods: list[GovPeriod], 
         final=final_text(nxt, horizon, allow_pending) if final else "", conditions=promise.get("conditions") or "inga angivna", term_start=term_start, term_end=term_end,
         mandate=mandate, as_of=as_of, riksdagen=riksdagen.format_docs(docs))
     try:
-        res = provider.generate(system=prompts.ASSESS_SYSTEM, user=user, schema=json_schema(Assessment), search=search)
+        system = prompts.ASSESS_SYSTEM
+        if judge_of:
+            system += prompts.JUDGE_ADDENDUM
+            user += "\n\n" + format_opinions(judge_of)
+        res = provider.generate(system=system, user=user, schema=json_schema(Assessment), search=search)
         a = Assessment.model_validate(res.data)
     except (ValidationError, ValueError) as e:
         return AssessOutput(None, None, str(e))
