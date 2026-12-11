@@ -526,6 +526,13 @@ def cmd_export_page(args) -> None:
     with open(os.path.join(args.out, "data.json"), "w") as f:
         json.dump(out, f, ensure_ascii=False, separators=(",", ":"))
     print(f"{len(out)} löften, {sum(1 for x in out if 'a' in x)} bedömda -> {args.out}/data.json")
+    if args.log:  # komprimerat i loggen, för miljöer som inte kan hämta GitHubs artefakter
+        import base64, gzip
+        b = base64.b64encode(gzip.compress(json.dumps(out, ensure_ascii=False).encode())).decode()
+        print("EXPORT-BEGIN")
+        for i in range(0, len(b), 4000):
+            print("EXPORT " + b[i:i + 4000])
+        print("EXPORT-END")
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -602,6 +609,7 @@ def main(argv: list[str] | None = None) -> None:
     xp.add_argument("--run", required=True)
     xp.add_argument("--include", default="")
     xp.add_argument("--out", default="ut")
+    xp.add_argument("--log", action="store_true", help="skriv även datan komprimerad i loggen")
     xp.set_defaults(fn=cmd_export_page)
     vq = sub.add_parser("verify-quotes")
     vq.add_argument("--year", type=int, required=True)
