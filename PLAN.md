@@ -106,4 +106,5 @@ Sidan får ligga nere under bytet.
 | 2026-12-11 | Inga verkliga fall som exempel i promptar | Exempel ur testurvalet patchar just de fallen och döljer felen i utvärderingen |
 | 2026-12-11 | `brutet` kräver dokumentation: drivit det motsatta, skrivit under avtal/budget som stryker löftet, eller övergett det offentligt | Det som sägs i förhandlingar syns inte; ansvarigt statsråd utan åtgärd nämns i förklaringen men ger ej-infriat |
 | 2026-12-11 | Ett oppositionslöfte räknas som infriat om det lovade blev verklighet, oavsett vem som beslutade | Domaren tolkade regeln om "annat syfte" som "annat upphov" och gav oppositionen ej-infriat för genomförda beslut |
+| 2026-12-11 | Motiveringar skrivs för allmänheten: inga interna etiketter, inga hänvisningar till regler eller andra bedömningar | Läsaren ska förstå texten utan att känna till systemet; domarens resonemang sparas internt i `judge_note` |
 | 2026-12-11 | Bedömning: två oberoende DeepSeek-körningar, domare vid oenighet | Svaren varierar 20–30 % mellan körningar (olika sökträffar); domaren ser båda körningarnas underlag |

@@ -9,7 +9,7 @@ from pydantic import ValidationError
 
 from . import prompts, riksdagen
 from .llm import LLMResult, Provider, Usage
-from .schemas import Assessment, SourceRef, json_schema
+from .schemas import Assessment, JudgedAssessment, SourceRef, json_schema
 
 TERMS = {2022: (date(2022, 9, 26), date(2026, 9, 13)), 2026: (date(2026, 9, 28), date(2030, 9, 8))}
 
@@ -129,6 +129,20 @@ def find_docs(provider: Provider, promise: dict, start: date, end: date, motions
     return riksdagen.search_many(queries, start, end, include_motions=motions), usage
 
 
+KIND_TEXT = {"atgard": "åtgärd", "utfall": "mål (ett resultat eller en nivå som ska uppnås)",
+             "riktning": "riktning", "status_quo": "bevara (försvara något som finns eller stoppa något nytt)"}
+
+# Skyddsnät om modellen ändå skriver systemets etiketter i den publika texten.
+LABELS = {"delvis-infriat": "delvis infriat", "ej-infriat": "ej infriat", "ej-verifierbar": "ej verifierbart",
+          "pagaende": "pågående", "status_quo": "bevara", "status quo": "bevara", "atgard": "åtgärd"}
+
+
+def public_text(text: str) -> str:
+    for k, v in LABELS.items():
+        text = re.sub(rf"\b{re.escape(k)}\b", v, text, flags=re.I)
+    return text
+
+
 def final_text(nxt: str | None, horizon: int | None, allow_pending: bool) -> str:
     role = {"regeringsparti": "regeringsparti", "stödparti": "stödparti", "opposition": "i opposition",
             None: "okänd (ingen ny regering har tillträtt)"}[nxt]
@@ -152,7 +166,7 @@ def assess_promise(provider: Provider, promise: dict, periods: list[GovPeriod], 
                          if use_riksdagen else ([], None))
     user = prompts.ASSESS_USER.format(
         party_name=promise["party_name"], party_abbr=promise["party_abbr"], year=year, text=promise["text"],
-        page=promise.get("page") or "?", quote=promise["quote"], specificity=promise.get("specificity") or "?", kind=promise.get("kind") or "okänd",
+        page=promise.get("page") or "?", quote=promise["quote"], specificity=promise.get("specificity") or "?", kind=KIND_TEXT.get(promise.get("kind"), "okänd"),
         final=final_text(nxt, horizon, allow_pending) if final else "", conditions=promise.get("conditions") or "inga angivna", term_start=term_start, term_end=term_end,
         mandate=mandate, as_of=as_of, riksdagen=riksdagen.format_docs(docs))
     try:
@@ -160,8 +174,13 @@ def assess_promise(provider: Provider, promise: dict, periods: list[GovPeriod], 
         if judge_of:
             system += prompts.JUDGE_ADDENDUM
             user += "\n\n" + format_opinions(judge_of)
-        res = provider.generate(system=system, user=user, schema=json_schema(Assessment), search=search)
-        a = Assessment.model_validate(res.data)
+        model = JudgedAssessment if judge_of else Assessment
+        schema = json_schema(model)
+        if judge_of:
+            schema["required"] = sorted(set(schema.get("required", [])) | {"judge_note"})
+        res = provider.generate(system=system, user=user, schema=schema, search=search)
+        a = model.model_validate(res.data)
+        a.explanation, a.tldr = public_text(a.explanation), public_text(a.tldr)
     except (ValidationError, ValueError) as e:
         return AssessOutput(None, None, str(e))
     # Regelkontroll: brutet är inte tillåtet för ett parti som bara suttit i opposition.

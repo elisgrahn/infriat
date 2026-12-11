@@ -48,6 +48,11 @@ class Assessment(BaseModel):
     sources: list[SourceRef] = Field(default_factory=list)
 
 
+class JudgedAssessment(Assessment):
+    judge_note: str = Field(default="", description="Intern anteckning, visas inte publikt: varför du valde den här statusen "
+                                        "framför de tidigare bedömningarnas, och vad som avgjorde.")
+
+
 def json_schema(model: type[BaseModel]) -> dict:
     """Plattat JSON-schema utan $ref, som alla leverantörer klarar."""
     schema = model.model_json_schema()

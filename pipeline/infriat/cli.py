@@ -199,7 +199,7 @@ def save_assessment(db: DB, run_id: str, promise_id: str, out, is_eval: bool) ->
     row = db.insert("assessments", {
         "promise_id": promise_id, "run_id": run_id, "status": a.status, "confidence": a.confidence,
         "explanation": a.explanation, "tldr": a.tldr, "is_current": not is_eval,
-        "votes": out.votes, "judged": out.judged})[0]
+        "votes": out.votes, "judged": out.judged, "judge_note": getattr(a, "judge_note", None) or None})[0]
     db.insert("sources", [{"assessment_id": row["id"], "url": s.url, "title": s.title, "kind": source_kind(s.url)}
                           for s in a.sources], returning=False)
 

@@ -310,7 +310,7 @@ def test_final_assessment_pagaende_rules(monkeypatch):
     prov = FakeProvider(responses=[resp])
     out = assess_promise(prov, opp, PERIODS, as_of=date(2026, 9, 13))
     assert out.assessment.status == "ej-infriat"  # V i opposition efter valet, ingen horisont
-    assert "BOKSLUT" in prov.calls[-1]["user"] and "Löftestyp: atgard" in prov.calls[-1]["user"]
+    assert "BOKSLUT" in prov.calls[-1]["user"] and "Löftets art: åtgärd" in prov.calls[-1]["user"]
     # L sitter kvar i regeringen efter valet: pågående tillåts om ett konkret förslag finns
     out = assess_promise(FakeProvider(responses=[dict(resp)]), promise, PERIODS, as_of=date(2026, 9, 13))
     assert out.assessment.status == "pagaende"
@@ -385,3 +385,8 @@ def test_riksdagen_summary_in_prompt():
                                   "titel": "T", "url": "u", "summary": "Riksdagen sa ja."}])
     assert "Sammanfattning: Riksdagen sa ja." in txt
     assert riksdagen._summary({"summary": "Prop. 1 Regeringen överlämnar denna proposition till riksdagen."}) == ""
+
+
+def test_public_text_removes_labels():
+    from infriat.assess import public_text
+    assert public_text("Löftet är av typen status_quo och blev delvis-infriat.") == "Löftet är av typen bevara och blev delvis infriat."

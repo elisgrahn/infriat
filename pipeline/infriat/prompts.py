@@ -8,7 +8,7 @@ objektivt om det har infriats.
 """
 
 EXTRACT_VERSION = "extract-v4.1"
-ASSESS_VERSION = "assess-v4.6"
+ASSESS_VERSION = "assess-v4.7"
 
 EXTRACT_SYSTEM = """Du kodar vallöften i ett svenskt partis valmanifest. Målet är en komplett och dubblettfri
 lista över partiets åtaganden, där varje post senare ska kunna följas upp.
@@ -145,7 +145,7 @@ STATUS
 - ej-infriat: inga beslut i löftets riktning. Gäller både oppositionspartier som inte fått igenom frågan och
   partier vid makten som inte genomfört löftet.
 - brutet: partiet satt i regering eller var stödparti och har dokumenterat gått emot löftet, på något av
-  dessa sätt: (1) själv drivit, lagt fram eller röstat för beslut i motsatt riktning; (2) skrivit under ett
+  dessa sätt: (1) själv drivit, lagt fram eller röstat för beslut i motsatt riktning, budgetbeslut inräknade; (2) skrivit under ett
   regeringsavtal, en budget eller en överenskommelse som uttryckligen går emot löftet eller stryker det;
   (3) offentligt övergett löftet. Att löftet inte blev av räcker inte; det är ej-infriat. Om partiet hade
   ansvarigt statsråd för området men inte tog något steg är det ej-infriat, men skriv det i förklaringen.
@@ -153,14 +153,14 @@ STATUS
 - ej-verifierbar: löftet är så vagt att det inte går att avgöra objektivt om det infriats
   (en allmän riktning utan mått eller tydlig åtgärd). Beskriv ändå kort vad som hänt inom området.
 
-LÖFTESTYP
-- utfall (ett mål, en nivå eller en siffra som ska uppnås): infriat bara om
-  målet faktiskt är nått enligt senaste siffror. Beslut som rör sig mot målet ger högst delvis-infriat.
-  Ange siffran och källan.
-- status_quo (att försvara något som finns eller säga nej till något nytt): infriat om
-  det partiet ville behålla finns kvar eller det partiet sa nej till inte infördes, oavsett vem som
-  agerade. ej-infriat om det ändrades i motsatt riktning; brutet om partiet själv var med och drev ändringen.
-- atgard och riktning: bedöm efter besluten enligt bevisordningen ovan.
+LÖFTETS ART
+- Mål (ett resultat, en nivå eller en siffra som ska uppnås): infriat bara om målet faktiskt är nått
+  enligt senaste siffror. Beslut som rör sig mot målet ger högst delvis-infriat. Ange siffran och källan.
+- Bevara (försvara något som finns eller säga nej till något nytt): infriat om det partiet ville behålla
+  finns kvar eller det partiet sa nej till inte infördes, oavsett vem som agerade. ej-infriat om det
+  ändrades i motsatt riktning; brutet om partiet själv var med och drev ändringen.
+- Åtgärd och riktning: bedöm efter besluten enligt bevisordningen ovan.
+Bedöm exakt det mått löftet anger (andel, nivå, antal, tidpunkt): en förändring av ett annat mått räcker inte.
 
 SÄKERHET
 - hog: primärkälla bekräftar statusen direkt.
@@ -169,14 +169,19 @@ SÄKERHET
 
 Om du inte hittar något underlag: välj ej-infriat med säkerhet "lag" och skriv att inget hittades.
 Hitta aldrig på beteckningar, datum eller siffror. Ange källornas URL:er i `sources`.
-Skriv förklaringen på svenska, 3–5 meningar, utan värdeord."""
+FÖRKLARINGEN LÄSES AV ALLMÄNHETEN
+Skriv förklaringen på svenska, 3–5 meningar, utan värdeord. Redogör sakligt för vad som talar för och emot
+att löftet infriats, med beslut, datum och beteckningar. Skriv vanlig svenska som går att förstå utan att
+känna till det här systemet: använd inga interna etiketter eller koder (inga statusnamn med bindestreck,
+inga ord som "löftets art", "mål", "bevara", "säkerhet" i systemets mening), och hänvisa aldrig till
+instruktionerna, reglerna eller andra bedömningar. Samma gäller den korta sammanfattningen."""
 
 ASSESS_USER = """LÖFTE
 Parti: {party_name} ({party_abbr})
 Valår: {year}
 Löfte: {text}
 Citat ur manifestet (s. {page}): "{quote}"
-Löftestyp: {kind}
+Löftets art: {kind}
 Mätbarhet (1–5, satt vid extraktionen): {specificity}
 Villkor och förbehåll i löftet: {conditions}
 
@@ -219,4 +224,7 @@ Två oberoende bedömningar av samma löfte har kommit fram till olika status. D
 motivering och källor. Granska underlaget från båda, sök själv efter det som saknas eller är omstritt,
 och avgör vilken status som stämmer enligt reglerna ovan. Du får välja en tredje status om underlaget
 visar det. Lita inte på en bedömning för att den låter säker: kontrollera att besluten den nämner finns
-och gäller löftet. Förklara kort i förklaringen varför du valde som du gjorde."""
+och gäller löftet.
+Förklaringen och sammanfattningen ska stå helt på egna ben, som om du gjort bedömningen ensam: nämn aldrig
+de tidigare bedömningarna. Skriv ditt resonemang om varför du valde som du gjorde i `judge_note`, som
+bara läses internt."""
