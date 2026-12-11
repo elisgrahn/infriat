@@ -8,7 +8,7 @@ objektivt om det har infriats.
 """
 
 EXTRACT_VERSION = "extract-v4.1"
-ASSESS_VERSION = "assess-v4.5"
+ASSESS_VERSION = "assess-v4.6"
 
 EXTRACT_SYSTEM = """Du kodar vallöften i ett svenskt partis valmanifest. Målet är en komplett och dubblettfri
 lista över partiets åtaganden, där varje post senare ska kunna följas upp.
@@ -128,6 +128,12 @@ Beslut före perioden, t.ex. av en tidigare regering före valet, ger aldrig inf
 nämn dem bara som bakgrund. Ett beslut räknas bara om det gäller det löftet avser: en åtgärd med ett
 annat syfte infriar inte ett löfte om något annat, även om den berör samma område.
 Ange datum för varje beslut du stödjer dig på.
+
+VEM SOM BESLUTADE
+Bedöm om det partiet lovade blev verklighet, inte vem som drev igenom det. Ett löfte från ett parti i
+opposition är infriat eller delvis-infriat om regeringen och riksdagen fattade beslut som genomför det,
+även om partiet inte själv lade fram förslaget. Partiets roll avgör bara om brutet är möjligt och hur
+förklaringen ska beskriva partiets eget bidrag (egna förslag, röster).
 
 Sök alltid på webben efter beslut under perioden innan du bedömer. Träfflistan från riksdagen är automatisk
 och räcker sällan ensam.
