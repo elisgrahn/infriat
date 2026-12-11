@@ -375,3 +375,12 @@ def test_judge_decides_on_disagreement(monkeypatch):
     assert out.judged and out.votes == ["ej-infriat", "infriat"] and out.assessment.status == "delvis-infriat"
     judge_call = prov.calls[-1]
     assert "DOMARE" in judge_call["system"] and "BEDÖMNING 2: infriat" in judge_call["user"] and "https://prop" in judge_call["user"]
+
+
+def test_riksdagen_summary_in_prompt():
+    from infriat import riksdagen
+    d = {"notis": "<p>Riksdagen sa ja till   förslaget.</p>"}
+    assert riksdagen._summary(d) == "Riksdagen sa ja till förslaget."
+    txt = riksdagen.format_docs([{"typ": "bet", "rm": "2025/26", "beteckning": "JuU1", "datum": "2026-01-01",
+                                  "titel": "T", "url": "u", "summary": "Riksdagen sa ja."}])
+    assert "Sammanfattning: Riksdagen sa ja." in txt

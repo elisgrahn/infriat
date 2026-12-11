@@ -34,13 +34,24 @@ def search(query: str, start: date, end: date, limit: int = 10, include_motions:
         "dok_id": d.get("dok_id"), "typ": d.get("doktyp"), "rm": d.get("rm"),
         "beteckning": d.get("beteckning"), "titel": d.get("titel"), "datum": d.get("datum"),
         "url": "https://data.riksdagen.se/dokument/" + (d.get("dok_id") or "") + ".html",
+        "summary": _summary(d),
     } for d in items]
+
+
+def _summary(d: dict) -> str:
+    """Riksdagens egen kortsammanfattning (notis eller summary), så att modellen ser vad dokumentet
+    faktiskt beslutar och inte bara titeln."""
+    text = d.get("notis") or d.get("summary") or ""
+    text = re.sub(r"<[^>]+>", " ", str(text))
+    text = re.sub(r"\s+", " ", text).strip()
+    return text[:500] + ("…" if len(text) > 500 else "")
 
 
 def format_docs(docs: list[dict]) -> str:
     if not docs:
         return "(inga träffar)"
-    return "\n".join(f"- {d['typ']} {d['rm']}:{d['beteckning']} ({d['datum']}) {d['titel']} – {d['url']}" for d in docs)
+    return "\n".join(f"- {d['typ']} {d['rm']}:{d['beteckning']} ({d['datum']}) {d['titel']} – {d['url']}"
+                     + (f"\n  Sammanfattning: {d['summary']}" if d.get("summary") else "") for d in docs)
 
 
 def prop_exists(rm: str, nr: int) -> bool | None:

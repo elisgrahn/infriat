@@ -346,6 +346,12 @@ def cmd_compare_assess(a) -> None:
             ensure_ascii=False, indent=1), encoding="utf-8")
 
 
+def cmd_riksdagen_search(a) -> None:
+    from . import riksdagen
+    docs = riksdagen.search_many(a.queries, date.fromisoformat(a.start), date.fromisoformat(a.end))
+    print(riksdagen.format_docs(docs))
+
+
 def judge_report(rows: list[dict], metas: dict, results: dict) -> str:
     text = {r["id"]: r["text"] for r in rows}
     L = []
@@ -497,6 +503,12 @@ def main(argv: list[str] | None = None) -> None:
     ea.add_argument("--limit", type=int)
     ea.add_argument("--no-search", action="store_true")
     ea.set_defaults(fn=cmd_eval_assess)
+
+    rs = sub.add_parser("riksdagen-search", help="visa vad riksdagens sökning ger (gratis, för felsökning)")
+    rs.add_argument("queries", nargs="+")
+    rs.add_argument("--from", dest="start", default="2022-09-26")
+    rs.add_argument("--to", dest="end", default="2026-09-13")
+    rs.set_defaults(fn=cmd_riksdagen_search)
 
     ca = sub.add_parser("compare-assess", help="flera modeller bedömer samma löften; jämförs mot varandra")
     ca.add_argument("--providers", required=True)
