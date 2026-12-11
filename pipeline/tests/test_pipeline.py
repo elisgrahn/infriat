@@ -384,3 +384,4 @@ def test_riksdagen_summary_in_prompt():
     txt = riksdagen.format_docs([{"typ": "bet", "rm": "2025/26", "beteckning": "JuU1", "datum": "2026-01-01",
                                   "titel": "T", "url": "u", "summary": "Riksdagen sa ja."}])
     assert "Sammanfattning: Riksdagen sa ja." in txt
+    assert riksdagen._summary({"summary": "Prop. 1 Regeringen överlämnar denna proposition till riksdagen."}) == ""

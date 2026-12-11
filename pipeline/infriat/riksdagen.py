@@ -44,7 +44,9 @@ def _summary(d: dict) -> str:
     text = d.get("notis") or d.get("summary") or ""
     text = re.sub(r"<[^>]+>", " ", str(text))
     text = re.sub(r"\s+", " ", text).strip()
-    return text[:500] + ("…" if len(text) > 500 else "")
+    if "överlämnar denna" in text:  # försättsblad (prop, skr), ingen sammanfattning av innehållet
+        return ""
+    return text[:700] + ("…" if len(text) > 700 else "")
 
 
 def format_docs(docs: list[dict]) -> str:
